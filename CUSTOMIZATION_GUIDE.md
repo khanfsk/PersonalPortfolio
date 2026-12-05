@@ -100,7 +100,7 @@ Update graduation date or degree:
 ### 6. Updating Resume
 
 **Steps**:
-1. Replace `public/Farhan_KhanRes2.pdf` with your new resume
+1. Replace `public/Farhan_Khan_Resume.pdf` with your new resume
 2. Keep the same filename or update links in:
    - Line 237: Download CV button in hero
    - Line 925: Download CV button in contact

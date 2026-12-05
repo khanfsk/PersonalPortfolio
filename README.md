@@ -79,7 +79,7 @@ portfolio/
 │   ├── page.jsx            # Main portfolio page
 │   └── globals.css         # Global styles, animations, Tailwind
 ├── public/
-│   └── Farhan_KhanRes2.pdf # Resume PDF for download
+│   └── Farhan_Khan_Resume.pdf # Resume PDF for download
 ├── package.json
 ├── tailwind.config.js
 ├── next.config.js
