@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Rozha_One } from 'next/font/google';
 import { experiences, projects, skills } from '../data';
+import BadmintonRally from '../components/BadmintonRally';
 
 const rozha = Rozha_One({ subsets: ['latin'], weight: '400' });
 
@@ -97,7 +98,7 @@ function KonarkWheel({ rotation }) {
   );
 }
 
-const ODIA = ['୧', '୨', '୩', '୪'];
+const ODIA = ['୧', '୨', '୩', '୪', '୫'];
 
 function SectionHead({ i, title }) {
   return (
@@ -129,6 +130,7 @@ export default function Bhubaneswar() {
           <a href="#experience" className="hidden sm:inline hover:underline">Experience</a>
           <a href="#projects" className="hidden sm:inline hover:underline">Projects</a>
           <a href="#skills" className="hidden sm:inline hover:underline">Toolkit</a>
+          <a href="#rally" className="hidden sm:inline hover:underline">Play</a>
           <a href="#contact" className="hover:underline">Contact</a>
         </nav>
       </header>
@@ -241,6 +243,18 @@ export default function Bhubaneswar() {
             ))}
           </dl>
         </section>
+
+        {/* Rally */}
+        <section id="rally" className="pb-24 grid md:grid-cols-12 scroll-mt-4">
+          <SectionHead i={3} title="Rally" />
+          <div className="md:col-span-9">
+            <p className="mb-6 max-w-xl text-[15px] leading-relaxed" style={{ color: C.soft }}>
+              Off the clock I play competitive badminton (#87 in Alberta, formerly #2 in Saudi Arabia).
+              Here's a rally against a computer version of me. First to 7.
+            </p>
+            <BadmintonRally fontFamily={rozha.style.fontFamily} />
+          </div>
+        </section>
       </main>
 
       {/* Contact */}
@@ -248,7 +262,7 @@ export default function Bhubaneswar() {
         <PattaBorder id="b-mid" />
         <div className="mx-auto max-w-6xl px-6 py-24 grid md:grid-cols-12">
           <div className="md:col-span-3 mb-10 md:mb-0">
-            <div className="text-5xl leading-none" style={{ color: C.ochre }}>{ODIA[3]}</div>
+            <div className="text-5xl leading-none" style={{ color: C.ochre }}>{ODIA[4]}</div>
             <h2 className={`${rozha.className} text-4xl mt-3`}>Contact</h2>
           </div>
           <div className="md:col-span-9">
