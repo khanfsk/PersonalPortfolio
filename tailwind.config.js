@@ -7,9 +7,18 @@ module.exports = {
   ],
   theme: {
     extend: {
-      animation: {
-        'pulse': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
-        'bounce': 'bounce 2s infinite',
+      colors: {
+        paper: '#f3efe6',
+        ink: '#1a1814',
+        'ink-soft': '#45413a',
+        muted: '#857f72',
+        rule: '#d8d1c2',
+        accent: '#b8321e',
+      },
+      fontFamily: {
+        display: ['var(--font-display)', 'Georgia', 'serif'],
+        sans: ['var(--font-sans)', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        mono: ['var(--font-mono)', 'ui-monospace', 'monospace'],
       },
     },
   },
