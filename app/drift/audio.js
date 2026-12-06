@@ -168,7 +168,7 @@ export function createAudio() {
   // prado_*: cut from SHIFTCAR's "Toyota Prado J 150 TX engine and exhaust note" video, used with permission.
   // engine_*: cut from CC0 Freesound #379914 "4WD Engine & Rev".
   const ENGINE_SETS = [
-    { idle: 600, compress: false, layers: [['prado_idle', 588], ['prado_mid', 1873], ['prado_high', 3576]] },
+    { idle: 600, compress: false, layers: [['prado_idle', 588], ['prado_mid', 1810], ['prado_high', 3572]] },
     { idle: 900, compress: true, layers: [['engine_idle', 735], ['engine_load', 1330]] },
   ];
   const decode = async (name) => {
@@ -196,19 +196,30 @@ export function createAudio() {
     try { recSqueal = loopNode(await decode('tyre_squeal'), sfxBus); } catch { /* synthesised fallback */ }
   })();
 
-  const GEARS = [0, 9, 17, 25, 33, 41];
-  let rpm = 900;
+  /* Automatic gearbox: RPM follows road speed through Prado-like ratios, shift points depend on
+     throttle, a torque-converter flare at launch, and wheelspin raises revs while drifting. */
+  const RATIOS = [3.52, 2.04, 1.4, 1.0, 0.72], FINAL = 3.9, TYRE_R = 0.39;
+  let rpm = 600, gear = 0, shiftHold = 0, thr = 0, override = null;
   function update({ speed = 0, throttle = false, slip = 0, onSand = false, paused = false, dt = 1 / 60 }) {
     const t = ctx.currentTime;
-    let g = 1; while (g < GEARS.length - 1 && speed > GEARS[g]) g++;
-    const lo = GEARS[g - 1], hi = GEARS[g];
-    const inGear = Math.min(Math.max((speed - lo) / (hi - lo), 0), 1);
+    if (override) { throttle = override.throttle; paused = false; }
+    thr += ((throttle && !paused ? 1 : 0) - thr) * Math.min(1, dt * 5);           // smoothed pedal
     const idleRpm = recEngine?.idle ?? 900;
-    let target = speed < 0.5 ? idleRpm : 1400 + inGear * 3800;
-    if (throttle) target += 400;
-    if (throttle && slip > 0.25) target += 1400 * Math.min(slip, 1);   // wheelspin flare
-    if (paused) target = idleRpm;
-    rpm += (target - rpm) * Math.min(1, dt * (target > rpm ? 6 : 3.5));
+    const spin = throttle && slip > 0.25 ? 1 + 0.7 * Math.min(slip, 1) : 1;        // rear wheels spinning faster than the road
+    const wheelRpm = (speed / (2 * Math.PI * TYRE_R)) * 60 * spin;
+    let geared = wheelRpm * RATIOS[gear] * FINAL;
+    shiftHold = Math.max(0, shiftHold - dt);
+    if (shiftHold === 0) {
+      if (gear < RATIOS.length - 1 && geared > 2300 + 2500 * thr) { gear++; shiftHold = 0.35; }
+      else if (gear > 0 && geared < 1150 + 700 * thr) { gear--; shiftHold = 0.35; }
+      geared = wheelRpm * RATIOS[gear] * FINAL;
+    }
+    const flare = idleRpm + thr * (speed < 10 ? 1700 : 600);                       // torque-converter slip
+    let target = Math.max(geared, flare);
+    if (paused || (speed < 0.3 && !throttle)) target = idleRpm;
+    if (override) target = override.rpm;
+    target = Math.min(target, 5600);
+    rpm += (target - rpm) * Math.min(1, dt * (shiftHold > 0.2 ? 7 : target > rpm ? 4.5 : 3.5));
     const f = (rpm / 60) * 3;                                          // straight-six: 3 pulses per rev
     eng[0].frequency.setTargetAtTime(f, t, 0.03);
     eng[1].frequency.setTargetAtTime(f * 1.505, t, 0.03);
@@ -219,7 +230,7 @@ export function createAudio() {
       const L = recEngine.layers;
       // the CC0 set is recorded low, so its top end is compressed to avoid pitching it past ~3x
       const sRpm = recEngine.compress && rpm > 2200 ? 2200 + (rpm - 2200) * 0.5 : rpm;
-      const level = paused ? 0.35 : throttle ? 1 : 0.6;
+      const level = paused ? 0.35 : 0.55 + 0.45 * thr;
       L.forEach((layer, i) => {
         // equal-power crossfade between the two layers whose reference RPMs bracket sRpm
         let w = 0;
@@ -229,7 +240,7 @@ export function createAudio() {
         layer.src.playbackRate.setTargetAtTime(Math.min(Math.max(sRpm / layer.ref, 0.6), 2.4), t, 0.04);
         layer.g.gain.setTargetAtTime(0.0001 + w * 0.6 * level, t, 0.06);
       });
-      recEngine.lp.frequency.setTargetAtTime(throttle && !paused ? 9000 : 1800, t, 0.08);   // muffled off-throttle
+      recEngine.lp.frequency.setTargetAtTime(paused ? 2000 : 3200 + 6000 * thr, t, 0.12);   // duller off-throttle, opens up on load
     } else {
       engG.gain.setTargetAtTime(paused ? 0.05 : 0.09 + (throttle ? 0.12 : 0.03), t, 0.06);
     }
@@ -306,6 +317,9 @@ export function createAudio() {
       if (fileMusic) { if (on) fileMusic.play().catch(() => {}); else fileMusic.pause(); }
     },
     get music() { return musicEnabled; },
+    get rpm() { return rpm; },
+    get gear() { return gear + 1; },
+    setOverride(o) { override = o; },   // engine test mode: { rpm, throttle } or null
     get recorded() { return { engine: recEngine ? recEngine.layers.map((l) => l.name) : null, squeal: !!recSqueal }; },
     setMuted(m) {
       muted = m;

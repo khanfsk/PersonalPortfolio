@@ -274,6 +274,9 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
   const audioRef = useRef(null);
   const [muted, setMuted] = useState(false);
   const [radioOn, setRadioOn] = useState(false);
+  const [engineTest, setEngineTest] = useState(null);   // /drift?enginetest: { rpm, throttle }
+  useEffect(() => { if (new URLSearchParams(window.location.search).has('enginetest')) setEngineTest({ rpm: 600, throttle: false }); }, []);
+  useEffect(() => { audioRef.current?.setOverride(engineTest); }, [engineTest, started]);
   const begin = () => { setStarted(true); audioRef.current?.start(); setRadioOn(true); };
 
   useEffect(() => {
@@ -711,7 +714,7 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
     const camPos = new THREE.Vector3(0, 6, -14);
     const tmp = new THREE.Vector3(), look = new THREE.Vector3();
     function tick(now) {
-      const dt = Math.min((now - last) / 1000, 1 / 30);
+      const dt = Math.max(0, Math.min((now - last) / 1000, 1 / 30));   // rAF time can precede `last` on the first frame
       last = now;
       frame++;
       if (!pausedRef.current) {
@@ -722,6 +725,7 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
       }
 
       audio?.update({ speed: st.speed || 0, throttle: keys.current.up, slip: st.slip || 0, onSand: !!st.onSand, paused: pausedRef.current, dt });
+      if (audio && frame % 6 === 0) setText('rpm', `D${audio.gear} · ${fmt(Math.round(audio.rpm / 50) * 50)} rpm`);
       car.root.position.set(st.x, 0, st.z);
       car.root.rotation.y = st.h;
       car.body.rotation.z = st.roll;
@@ -857,6 +861,7 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
       <div className="absolute bottom-4 right-4 bg-[#f2e6cc] border-2 border-[#1c1510] px-4 py-2 shadow-[4px_4px_0_#1c1510] pointer-events-none">
         <span ref={(el) => (hud.current.speed = el)} className="font-mono text-3xl font-semibold tabular-nums">0</span>
         <span className="font-mono text-xs ml-1">km/h</span>
+        <div ref={(el) => (hud.current.rpm = el)} className="font-mono text-[11px] text-[#4a3f33] tabular-nums">D1 · 600 rpm</div>
       </div>
       {!touch && started && (
         <div className="absolute bottom-4 left-4 font-mono text-[11px] text-[#1c1510]/80 bg-[#f2e6cc]/80 px-3 py-2 border border-[#1c1510]/30 pointer-events-none">
@@ -880,6 +885,20 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
             ))}
           </div>
         </>
+      )}
+
+      {/* engine sound test: /drift?enginetest */}
+      {engineTest && started && (
+        <div className="absolute bottom-20 left-1/2 -translate-x-1/2 bg-[#f2e6cc] border-2 border-[#1c1510] shadow-[4px_4px_0_#1c1510] px-4 py-3 w-[22rem] font-mono text-xs">
+          <div className="flex justify-between"><span>ENGINE TEST</span><span className="tabular-nums">{engineTest.rpm} rpm</span></div>
+          <input type="range" min="600" max="5600" step="50" value={engineTest.rpm} className="w-full mt-2"
+            onChange={(e) => setEngineTest({ ...engineTest, rpm: Number(e.target.value) })} />
+          <div className="mt-2 flex items-center justify-between">
+            <label className="flex items-center gap-2"><input type="checkbox" checked={engineTest.throttle}
+              onChange={(e) => setEngineTest({ ...engineTest, throttle: e.target.checked })} /> on throttle</label>
+            <span className="opacity-70">idle 590 · mid 1,810 · high 3,570</span>
+          </div>
+        </div>
       )}
 
       {/* title screen */}
