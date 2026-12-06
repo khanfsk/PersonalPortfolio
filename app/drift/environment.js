@@ -202,38 +202,58 @@ export function makeDatePalm(rng) {
 }
 
 /* ---------- restaurant row ---------- */
-// Names in plain lettering: these are the places, not their trademarked logos.
+// Logos supplied by the site owner (public/brands); they appear only on the storefront signs.
 const SHOPS = [
-  { name: 'KFC', ar: 'كنتاكي', accent: '#c8102e', text: '#ffffff', stripes: true },
-  { name: 'AL BAIK', ar: 'البيك', accent: '#d71920', text: '#ffd23f' },
-  { name: 'ALRAIQ SHAWARMA', ar: null, accent: '#1d6b3a', text: '#ffffff' },
+  { name: 'KFC', logo: '/brands/kfc.png', bg: '#e4002b', accent: '#c8102e', stripes: '#ffffff' },
+  { name: 'ALBAIK', logo: '/brands/albaik.png', bg: '#ffffff', accent: '#d71920' },
+  { name: 'RAIQ', logo: '/brands/raiq.png', bg: '#ffffff', accent: '#d0161b', stripes: '#f0d400' },
+  { name: 'MAMA NOURA', logo: '/brands/mamanoura.png', bg: '#1a72b2', accent: '#1a72b2', stripes: '#ffffff' },
 ];
 
-function signTexture(shop, arabicFamily) {
-  const c = canvas(1024, 192), g = c.getContext('2d');
-  const draw = () => {
-    g.fillStyle = shop.accent; g.fillRect(0, 0, 1024, 192);
-    g.fillStyle = 'rgba(255,255,255,0.12)'; g.fillRect(0, 0, 1024, 10);
-    g.fillStyle = shop.text; g.textBaseline = 'middle';
-    if (shop.ar) {
-      g.textAlign = 'left';
-      g.font = `800 ${shop.name.length > 6 ? 92 : 120}px ui-sans-serif, "Helvetica Neue", Arial, sans-serif`;
-      g.fillText(shop.name, 48, 100);
-      g.textAlign = 'right'; g.direction = 'rtl';
-      g.font = `700 104px ${arabicFamily}, "Geeza Pro", "Noto Kufi Arabic", sans-serif`;
-      g.fillText(shop.ar, 980, 104);
-      g.direction = 'ltr';
-    } else {
-      g.textAlign = 'center';
-      g.font = '800 86px ui-sans-serif, "Helvetica Neue", Arial, sans-serif';
-      g.fillText(shop.name, 512, 100);
-    }
-  };
-  draw();
+// Load a logo and crop away its margin: transparent, or the same colour as its top-left corner.
+const logoCache = {};
+function loadLogo(url) {
+  if (logoCache[url]) return logoCache[url];
+  logoCache[url] = new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const c = canvas(img.width, img.height), g = c.getContext('2d');
+      g.drawImage(img, 0, 0);
+      const d = g.getImageData(0, 0, c.width, c.height).data;
+      const [br, bgc, bb, ba] = [d[0], d[1], d[2], d[3]];
+      const isBg = (i) => d[i + 3] <= 24 || (ba > 24 && Math.abs(d[i] - br) + Math.abs(d[i + 1] - bgc) + Math.abs(d[i + 2] - bb) < 60);
+      let x0 = c.width, y0 = c.height, x1 = 0, y1 = 0;
+      for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) {
+        const i = (y * c.width + x) * 4;
+        if (!isBg(i)) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      }
+      if (x1 <= x0) { resolve(c); return; }
+      const out = canvas(x1 - x0 + 1, y1 - y0 + 1);
+      out.getContext('2d').drawImage(c, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
+      resolve(out);
+    };
+    img.onerror = () => resolve(null);
+    img.src = url;
+  });
+  return logoCache[url];
+}
+
+// A sign face: brand background with the logo fitted inside a margin.
+function logoSign({ logo, bg, w = 1024, h = 220, pad = 0.12, fallback }) {
+  const c = canvas(w, h), g = c.getContext('2d');
+  g.fillStyle = bg; g.fillRect(0, 0, w, h);
   const t = tex(c);
-  t.redraw = () => { draw(); t.needsUpdate = true; };
+  if (fallback) { g.fillStyle = '#1c1510'; g.font = `800 ${h * 0.5}px ui-sans-serif, Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(fallback, w / 2, h / 2); }
+  loadLogo(logo).then((img) => {
+    if (!img) return;
+    g.fillStyle = bg; g.fillRect(0, 0, w, h);
+    const s = Math.min((w * (1 - pad * 2)) / img.width, (h * (1 - pad * 2)) / img.height);
+    g.drawImage(img, (w - img.width * s) / 2, (h - img.height * s) / 2, img.width * s, img.height * s);
+    t.needsUpdate = true;
+  });
   return t;
 }
+
 function interiorTexture() {
   const c = canvas(256, 128), g = c.getContext('2d');
   const gr = g.createLinearGradient(0, 0, 0, 128);
@@ -246,7 +266,7 @@ function interiorTexture() {
 function awningTexture(shop) {
   const c = canvas(256, 64), g = c.getContext('2d');
   g.fillStyle = shop.accent; g.fillRect(0, 0, 256, 64);
-  if (shop.stripes) { g.fillStyle = '#ffffff'; for (let x = 0; x < 256; x += 32) g.fillRect(x, 0, 16, 64); }
+  if (shop.stripes) { g.fillStyle = shop.stripes; for (let x = 0; x < 256; x += 32) g.fillRect(x, 0, 16, 64); }
   return tex(c);
 }
 function plasterTexture() {
@@ -259,7 +279,7 @@ function plasterTexture() {
 
 /* A row of three shops on a paved apron, facing the lot. Returns the scene group, box obstacles
    for collisions, the paved rectangle (driving there is asphalt, not sand), and a sign redraw hook. */
-export function makeRestaurantRow({ angle, distance, arabicFamily }) {
+export function makeRestaurantRow({ angle, distance }) {
   const group = new THREE.Group();
   const cx = Math.sin(angle) * distance, cz = Math.cos(angle) * distance;
   group.position.set(cx, 0, cz);
@@ -281,32 +301,97 @@ export function makeRestaurantRow({ angle, distance, arabicFamily }) {
   for (let x = -total / 2; x <= total / 2 + 0.01; x += 3) add(new THREE.BoxGeometry(0.12, 0.02, 5), lineMat, x, 0.045, D / 2 + 3 + 2.5, false);
   add(new THREE.BoxGeometry(total + 4, 0.22, 3), concrete, 0, 0.11, D / 2 + 1.5);
 
-  const signs = [];
   SHOPS.forEach((shop, i) => {
     const x = -total / 2 + W / 2 + i * (W + GAP);
     add(new THREE.BoxGeometry(W, H, D), plaster, x, H / 2, 0);
     add(new THREE.BoxGeometry(W + 0.3, 0.9, D + 0.3), trim, x, H + 0.45, 0);                  // parapet
-    add(new THREE.BoxGeometry(W - 2, 3.1, 0.12), glass, x, 1.75, D / 2 + 0.02, false);        // shop window
-    add(new THREE.BoxGeometry(W - 1.6, 0.18, 0.2), trim, x, 3.35, D / 2 + 0.08);
-    const sign = signTexture(shop, arabicFamily);
-    signs.push(sign);
-    add(new THREE.BoxGeometry(W - 1, 1.9, 0.35), [trim, trim, trim, trim, new THREE.MeshStandardMaterial({ map: sign, emissive: '#ffffff', emissiveMap: sign, emissiveIntensity: 0.35, roughness: 0.5 }), trim], x, 4.9, D / 2 + 0.2);
-    const awning = add(new THREE.BoxGeometry(W - 2, 0.08, 1.8), new THREE.MeshStandardMaterial({ map: awningTexture(shop), roughness: 0.8 }), x, 3.7, D / 2 + 0.9);
+    add(new THREE.BoxGeometry(W - 2, 2.7, 0.12), glass, x, 1.55, D / 2 + 0.02, false);        // shop window
+    add(new THREE.BoxGeometry(W - 1.6, 0.18, 0.2), trim, x, 2.98, D / 2 + 0.08);
+    const sign = logoSign({ logo: shop.logo, bg: shop.bg, w: 1024, h: 198, pad: 0.07, fallback: shop.name });
+    add(new THREE.BoxGeometry(W - 1, 2.7, 0.35), [trim, trim, trim, trim, new THREE.MeshStandardMaterial({ map: sign, emissive: '#ffffff', emissiveMap: sign, emissiveIntensity: 0.3, roughness: 0.5 }), trim], x, 4.78, D / 2 + 0.2);
+    const awning = add(new THREE.BoxGeometry(W - 2, 0.08, 1.8), new THREE.MeshStandardMaterial({ map: awningTexture(shop), roughness: 0.8 }), x, 3.22, D / 2 + 0.9);
     awning.rotation.x = 0.22;
     for (const ax of [-3, 2.5]) add(new THREE.BoxGeometry(1.4, 0.8, 1.1), metal, x + ax, H + 1.3, -2);   // rooftop AC units
+    // big rooftop sign: the logo at roughly 2.5x the fascia size, on legs above the parapet
+    const roofSign = logoSign({ logo: shop.logo, bg: shop.bg, w: 1024, h: 512, pad: 0.05, fallback: shop.name });
+    add(new THREE.BoxGeometry(11.5, 5.75, 0.3), [trim, trim, trim, trim, new THREE.MeshStandardMaterial({ map: roofSign, emissive: '#ffffff', emissiveMap: roofSign, emissiveIntensity: 0.3, roughness: 0.5 }), trim], x, H + 0.9 + 1.3 + 2.875, D / 2 - 1.2);
+    for (const lx of [-4, 4]) add(new THREE.BoxGeometry(0.3, 1.5, 0.3), metal, x + lx, H + 0.9 + 0.75, D / 2 - 1.2);
   });
 
   const obstacles = [{ box: true, cx, cz, hw: total / 2, hd: D / 2 + 0.2, rot: group.rotation.y }];
   const paved = { cx, cz, rot: group.rotation.y, hw: total / 2 + 8, z0: D / 2 + 0.2, z1: D / 2 + 3 + APRON_D };
-  return {
-    group, obstacles, paved,
-    redrawSigns: () => signs.forEach((s) => s.redraw()),
-  };
+  return { group, obstacles, paved };
 }
 
-/* point in the paved apron? (local frame of the restaurant row) */
-export function onPaved(p, x, z) {
-  const dx = x - p.cx, dz = z - p.cz, c = Math.cos(-p.rot), s = Math.sin(-p.rot);
-  const lx = dx * c + dz * s, lz = -dx * s + dz * c;
-  return Math.abs(lx) <= p.hw && lz >= p.z0 - 1 && lz <= p.z1;
+/* ---------- LuLu Hypermarket ---------- */
+export function makeHypermarket({ angle, distance }) {
+  const group = new THREE.Group();
+  const cx = Math.sin(angle) * distance, cz = Math.cos(angle) * distance;
+  group.position.set(cx, 0, cz);
+  group.rotation.y = angle + Math.PI;            // local +z faces the lot
+  const W = 95, D = 58, H = 15;
+  const add = (geo, mat, x, y, z, cast = true) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = cast; m.receiveShadow = true; group.add(m); return m; };
+  const wall = new THREE.MeshStandardMaterial({ map: plasterTexture(), color: '#f4efe6', roughness: 0.9 });
+  const green = new THREE.MeshStandardMaterial({ color: '#00843d', roughness: 0.6 });
+  const white = new THREE.MeshStandardMaterial({ color: '#f7f5f0', roughness: 0.6 });
+  const glass = new THREE.MeshStandardMaterial({ color: '#1a2228', roughness: 0.05, metalness: 0.6, emissive: '#ffffff', emissiveMap: interiorTexture(), emissiveIntensity: 0.5 });
+  const steel = new THREE.MeshStandardMaterial({ color: '#c9c6bf', roughness: 0.4, metalness: 0.7 });
+  const apron = new THREE.MeshStandardMaterial({ color: '#6f6a63', roughness: 0.92 });
+  const lineMat = new THREE.MeshBasicMaterial({ color: '#e9e4d8' });
+
+  add(new THREE.BoxGeometry(W, H, D), wall, 0, H / 2, 0);                                  // main hall
+  add(new THREE.BoxGeometry(W + 0.6, 3.2, 0.6), green, 0, H - 1.2, D / 2 + 0.3);           // green fascia band
+  add(new THREE.BoxGeometry(W + 0.6, 0.5, 0.7), white, 0, H - 3.0, D / 2 + 0.35);
+  // tall entrance block with the logo
+  const EW = 34, EH = H + 7;
+  add(new THREE.BoxGeometry(EW, EH, 6), white, 0, EH / 2, D / 2 + 3);
+  const logo = logoSign({ logo: '/brands/lulu.png', bg: '#ffffff', w: 1024, h: 600, pad: 0.06, fallback: 'LuLu' });
+  add(new THREE.PlaneGeometry(20, 11.7), new THREE.MeshStandardMaterial({ map: logo, emissive: '#ffffff', emissiveMap: logo, emissiveIntensity: 0.25, roughness: 0.6 }), 0, 16, D / 2 + 6.02, false);
+  const hyper = canvas(1024, 128), hg = hyper.getContext('2d');
+  hg.fillStyle = '#00843d'; hg.fillRect(0, 0, 1024, 128);
+  hg.fillStyle = '#ffffff'; hg.font = '800 84px ui-sans-serif, "Helvetica Neue", Arial, sans-serif'; hg.textAlign = 'center'; hg.textBaseline = 'middle';
+  hg.fillText('HYPERMARKET', 512, 68);
+  const hyperT = tex(hyper);
+  add(new THREE.PlaneGeometry(26, 3.25), new THREE.MeshStandardMaterial({ map: hyperT, roughness: 0.6 }), 0, 8.3, D / 2 + 6.03, false);
+  add(new THREE.BoxGeometry(22, 5, 0.2), glass, 0, 2.5, D / 2 + 6.05, false);              // glass entrance
+  // canopy on columns
+  add(new THREE.BoxGeometry(40, 0.6, 9), green, 0, 6.3, D / 2 + 10);
+  for (const x of [-18, -6, 6, 18]) add(new THREE.CylinderGeometry(0.35, 0.35, 6, 12), steel, x, 3, D / 2 + 14);
+  // shop windows along the frontage
+  for (const x of [-34, -24, 24, 34]) add(new THREE.BoxGeometry(8, 4, 0.2), glass, x, 2.4, D / 2 + 0.1, false);
+  // rooftop plant
+  for (const [x, z] of [[-30, -10], [-10, -18], [15, -8], [32, -16]]) add(new THREE.BoxGeometry(7, 2.2, 5), steel, x, H + 1.1, z);
+
+  // big parking lot with bays and light poles
+  const PD = 62;
+  add(new THREE.BoxGeometry(W + 30, 0.06, PD), apron, 0, 0, D / 2 + 6 + PD / 2, false);
+  for (const row of [D / 2 + 22, D / 2 + 42]) {
+    for (let x = -W / 2; x <= W / 2 + 0.01; x += 3) add(new THREE.BoxGeometry(0.12, 0.02, 5), lineMat, x, 0.045, row, false);
+    add(new THREE.BoxGeometry(W, 0.02, 0.12), lineMat, 0, 0.045, row - 2.5, false);
+  }
+  for (const x of [-40, -13, 13, 40]) for (const z of [D / 2 + 30, D / 2 + 52]) {
+    add(new THREE.CylinderGeometry(0.15, 0.2, 11, 8), steel, x, 5.5, z);
+    add(new THREE.BoxGeometry(1.6, 0.25, 0.6), white, x, 11, z);
+  }
+
+  const obstacles = [
+    { box: true, cx, cz, hw: W / 2, hd: D / 2, rot: group.rotation.y },
+    ...[-18, -6, 6, 18].map((x) => {           // canopy columns
+      const c = Math.cos(group.rotation.y), s = Math.sin(group.rotation.y), lz = D / 2 + 14;
+      return { x: cx + x * c + lz * s, z: cz - x * s + lz * c, r: 0.4 };
+    }),
+  ];
+  const ec = Math.cos(group.rotation.y), es = Math.sin(group.rotation.y), elz = D / 2 + 3;
+  obstacles.push({ box: true, cx: cx + elz * es, cz: cz + elz * ec, hw: EW / 2, hd: 3, rot: group.rotation.y });   // entrance block
+  const paved = { cx, cz, rot: group.rotation.y, hw: (W + 30) / 2, z0: D / 2, z1: D / 2 + 6 + PD };
+  return { group, obstacles, paved };
+}
+
+/* is (x, z) on any paved area? Each area is a rectangle in its building's local frame. */
+export function onPaved(areas, x, z) {
+  return areas.some((p) => {
+    const dx = x - p.cx, dz = z - p.cz, c = Math.cos(-p.rot), s = Math.sin(-p.rot);
+    const lx = dx * c + dz * s, lz = -dx * s + dz * c;
+    return Math.abs(lx) <= p.hw && lz >= p.z0 - 1 && lz <= p.z1;
+  });
 }

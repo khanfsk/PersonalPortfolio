@@ -10,7 +10,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 const CAR_MODEL = { url: '/models/prado.glb' };
 import { experiences, projects, skills } from '../data';
 import { createAudio } from './audio';
-import { makeDesert, makeDatePalm, makeRestaurantRow, onPaved } from './environment';
+import { makeDesert, makeDatePalm, makeRestaurantRow, makeHypermarket, onPaved } from './environment';
 
 /* ---------------- world layout (metres) ---------------- */
 const LOT_R = 120;          // asphalt lot radius
@@ -433,20 +433,25 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
     // redraw boards once the Arabic web font has loaded
     document.fonts?.load(`700 150px ${arabicFamily}`).then(() => {
       boards.forEach((b) => { drawBoard(b.c, b.zn); b.tex.needsUpdate = true; });
-      shops?.redrawSigns();
     }).catch(() => {});
 
     /* restaurants beside the lot, between the Experience and Projects billboards */
     const SHOPS_A = Math.PI / 4;
-    const shops = makeRestaurantRow({ angle: SHOPS_A, distance: 160, arabicFamily });
+    const shops = makeRestaurantRow({ angle: SHOPS_A, distance: 160 });
     scene.add(shops.group);
     obstacles.push(...shops.obstacles);
+    /* LuLu Hypermarket between the Toolkit and Contact billboards */
+    const LULU_A = -3 * Math.PI / 4;
+    const lulu = makeHypermarket({ angle: LULU_A, distance: 195 });
+    scene.add(lulu.group);
+    obstacles.push(...lulu.obstacles);
+    const pavedAreas = [shops.paved, lulu.paved];
 
     /* date palms around the lot */
     for (let i = 0; i < 34; i++) {
       const a = (i / 34) * Math.PI * 2 + rng() * 0.1;
       const angDist = (b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
-      if (ZONES.some((zn) => angDist(zn.a) < 0.12) || angDist(SHOPS_A) < 0.22) continue;
+      if (ZONES.some((zn) => angDist(zn.a) < 0.12) || angDist(SHOPS_A) < 0.28 || angDist(LULU_A) < 0.42) continue;
       const d = LOT_R + 8 + rng() * 26;
       const palm = makeDatePalm(rng);
       palm.position.set(Math.sin(a) * d, 0, Math.cos(a) * d);
@@ -456,7 +461,7 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
     }
     // a few palms framing the shops
     for (const off of [-1, 1]) {
-      const a = SHOPS_A + off * 0.19, d = 152;
+      const a = SHOPS_A + off * 0.25, d = 152;
       const palm = makeDatePalm(rng);
       palm.position.set(Math.sin(a) * d, 0, Math.cos(a) * d);
       scene.add(palm);
@@ -542,7 +547,7 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
       let vf = st.vx * fx + st.vz * fz;
       let vl = st.vx * lx + st.vz * lz;
       const r = Math.hypot(st.x, st.z);
-      const onSand = r > LOT_R && !onPaved(shops.paved, st.x, st.z);
+      const onSand = r > LOT_R && !onPaved(pavedAreas, st.x, st.z);
       const max = onSand ? 26 : 44, eng = onSand ? 11 : 18;
 
       st.steer += (((k.left ? 1 : 0) - (k.right ? 1 : 0)) - st.steer) * Math.min(1, dt * 7);
@@ -943,6 +948,7 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
    with YouTube's own controls hidden. While it plays, the generated Khaleeji loop is off. */
 const RADIO = [
   { videoId: 'v5F4q6t_hPA', title: 'Hajwala Drift Music (Run Fa cover by Ice MC)', channel: 'HAJWALA - FM' },
+  { videoId: 'b5e1ZBFVKek', title: 'Corona - The Rhythm Of The Night', channel: 'Happy Charlie' },
 ];
 
 function loadYouTubeApi() {
