@@ -19,6 +19,9 @@ const BAY_R = 9;            // bay radius
 const BOARD_D = 110;        // billboard distance
 const WORLD_R = 235;        // drivable radius (sand beyond the lot)
 
+/* chase camera: closer and lower so the car fills more of the screen */
+const CAM = { dist: 6.6, height: 2.7, ahead: 4, lookY: 1.2, fov: 52, fovKick: 0.18 };
+
 const ZONES = [
   { id: 'experience', en: 'Experience', ar: 'الخبرات', a: 0 },
   { id: 'projects', en: 'Projects', ar: 'المشاريع', a: Math.PI / 2 },
@@ -729,15 +732,15 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
         camPos.lerp(tmp, 0.05);
         look.set(0, 1.2, 0);
       } else {
-        tmp.set(st.x - dx * 9.5, 3.8, st.z - dz * 9.5);
+        tmp.set(st.x - dx * CAM.dist, CAM.height, st.z - dz * CAM.dist);
         camPos.lerp(tmp, 1 - Math.exp(-4.5 * dt));
-        look.set(st.x + fx * 3, 1.3, st.z + fz * 3);
+        look.set(st.x + fx * CAM.ahead, CAM.lookY, st.z + fz * CAM.ahead);
       }
       const ov = window.__drift?.cam;   // dev-only camera override for screenshots
       if (ov) { camPos.set(...ov.pos); look.set(...ov.look); }
       camera.position.copy(camPos);
       camera.lookAt(look);
-      camera.fov += (58 + Math.min(speed, 45) * 0.32 - camera.fov) * Math.min(1, dt * 3);
+      camera.fov += (CAM.fov + Math.min(speed, 45) * CAM.fovKick - camera.fov) * Math.min(1, dt * 3);
       camera.updateProjectionMatrix();
 
       sky.position.copy(camera.position);
