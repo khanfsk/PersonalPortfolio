@@ -273,7 +273,8 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
   const lastZoneRef = useRef(null);
   const audioRef = useRef(null);
   const [muted, setMuted] = useState(false);
-  const begin = () => { setStarted(true); audioRef.current?.start(); };
+  const [radioOn, setRadioOn] = useState(false);
+  const begin = () => { setStarted(true); audioRef.current?.start(); setRadioOn(true); };
 
   useEffect(() => {
     pausedRef.current = !started || !!zone || reader;
@@ -822,6 +823,7 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
 
       {/* name card */}
       <div className="absolute top-4 left-4 right-4 flex items-start justify-between gap-4 pointer-events-none">
+        <div className="flex flex-col gap-4 items-start">
         <div className="pointer-events-auto bg-[#f2e6cc] border-2 border-[#1c1510] px-4 py-3 shadow-[4px_4px_0_#1c1510] max-w-[19rem]">
           <div className="font-display text-xl leading-tight">Farhan Khan</div>
           <div className="text-[13px] text-[#4a3f33] leading-snug mt-0.5">AI Engineer Intern at QuadReal. Grew up in Saudi Arabia.</div>
@@ -829,6 +831,8 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
             <a href="/Farhan_Khan_Resume.pdf" download className="underline underline-offset-4">Résumé</a>
             <button onClick={() => setReader(true)} className="underline underline-offset-4">Read it without driving</button>
           </div>
+        </div>
+        {started && <Radio on={radioOn} setOn={setRadioOn} muted={muted} audioRef={audioRef} />}
         </div>
         <div className="bg-[#1c1510] text-[#f2e6cc] px-4 py-3 font-mono text-xs leading-relaxed text-right shadow-[4px_4px_0_#a3301c]">
           <div>SCORE <span ref={(el) => (hud.current.total = el)} className="text-base">0</span></div>
@@ -947,6 +951,79 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/* In-car radio: plays the chosen song through YouTube's embedded player (the player stays
+   visible, as YouTube's terms require). While it plays, the generated Khaleeji loop is off. */
+const RADIO = { videoId: 'qIMEjB4hCSc', title: 'loud arab music', channel: 'Destroyercon' };
+
+function loadYouTubeApi() {
+  if (window.YT?.Player) return Promise.resolve(window.YT);
+  return new Promise((resolve) => {
+    const prev = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => { prev?.(); resolve(window.YT); };
+    if (!document.getElementById('yt-iframe-api')) {
+      const s = document.createElement('script');
+      s.id = 'yt-iframe-api';
+      s.src = 'https://www.youtube.com/iframe_api';
+      document.head.appendChild(s);
+    }
+  });
+}
+
+function Radio({ on, setOn, muted, audioRef }) {
+  const hostRef = useRef(null);
+  const playerRef = useRef(null);
+  const [status, setStatus] = useState('off');
+
+  useEffect(() => {
+    audioRef.current?.setMusic(!on);
+    if (!on) { playerRef.current?.pauseVideo?.(); setStatus('off'); return; }
+    let cancelled = false;
+    setStatus('tuning');
+    if (playerRef.current) { playerRef.current.playVideo(); return; }
+    loadYouTubeApi().then((YT) => {
+      if (cancelled || playerRef.current) return;
+      playerRef.current = new YT.Player(hostRef.current, {
+        videoId: RADIO.videoId,
+        width: 200, height: 200,
+        playerVars: { autoplay: 1, loop: 1, playlist: RADIO.videoId, playsinline: 1, rel: 0, modestbranding: 1 },
+        events: {
+          onReady: (e) => { if (muted) e.target.mute(); e.target.setVolume(70); e.target.playVideo(); },
+          onStateChange: (e) => setStatus(e.data === 1 ? 'playing' : e.data === 2 ? 'paused' : e.data === 3 ? 'tuning' : 'ready'),
+          onError: () => { setStatus('unavailable'); audioRef.current?.setMusic(true); },
+        },
+      });
+    });
+    return () => { cancelled = true; };
+  }, [on]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const p = playerRef.current;
+    if (!p?.mute) return;
+    if (muted) p.mute(); else p.unMute();
+  }, [muted]);
+
+  useEffect(() => () => { playerRef.current?.destroy?.(); playerRef.current = null; }, []);
+
+  return (
+    <div className="pointer-events-auto bg-[#1c1510] text-[#f2e6cc] border-2 border-[#1c1510] shadow-[4px_4px_0_#a3301c] w-[13.25rem]">
+      <div className="px-3 py-2 flex items-center justify-between gap-2 font-mono text-[11px]">
+        <span className="tracking-widest">RADIO</span>
+        <button onClick={() => setOn(!on)} className="underline underline-offset-4 opacity-90 hover:opacity-100">
+          {on ? 'Turn off' : 'Turn on'}
+        </button>
+      </div>
+      <div className={on ? 'px-1.5 pb-1.5' : 'hidden'}>
+        <div ref={hostRef} />
+      </div>
+      <div className="px-3 pb-2 font-mono text-[10px] leading-snug opacity-75">
+        {on
+          ? <>{status === 'unavailable' ? 'Song unavailable. Playing the Khaleeji loop.' : `${RADIO.title} · ${RADIO.channel}`}</>
+          : 'Playing the built-in Khaleeji loop'}
+      </div>
     </div>
   );
 }

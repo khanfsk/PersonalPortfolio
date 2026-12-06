@@ -1,7 +1,9 @@
-/* Game audio, all synthesised with the Web Audio API (no samples):
-   - an original Khaleeji-style loop: tabl/darbuka/riq groove with layered hand claps,
+/* Game audio (Web Audio API):
+   - engine and tyre squeal from real recordings (public/audio/*.wav, cut from CC0 Freesound
+     recordings #379914 "4WD Engine & Rev" and #628044 "palenie_opon"), pitch-shifted with RPM
+   - an original Khaleeji-style loop, synthesised: tabl/darbuka/riq groove with layered hand claps,
      an oud-like pluck in maqam Bayati (with its quarter-tone) over a drone bass
-   - engine, tyre squeal, sand rumble, wind, and short event sounds
+   - synthesised sand rumble, wind and short event sounds; synthesised engine as a fallback
    If public/audio/khaleeji.mp3 exists it is played instead of the generated music. */
 
 const BPM = 96;
@@ -160,6 +162,30 @@ export function createAudio() {
   windF.type = 'bandpass'; windF.frequency.value = 600; windF.Q.value = 0.5; windG.gain.value = 0.0001;
   wind.connect(windF); windF.connect(windG); windG.connect(sfxBus); wind.start();
 
+  /* ---------- recorded engine and tyres ---------- */
+  const IDLE_RPM = 735, LOAD_RPM = 1330;   // RPM each recording was made at (from its firing frequency)
+  const rec = {};
+  const loadRec = async (name) => {
+    const r = await fetch(`/audio/${name}.wav`);
+    if (!r.ok) throw new Error(name);
+    rec[name] = await ctx.decodeAudioData(await r.arrayBuffer());
+  };
+  const loopNode = (buf, dest) => {
+    const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+    const g = ctx.createGain(); g.gain.value = 0.0001;
+    src.connect(g); g.connect(dest); src.start();
+    return { src, g };
+  };
+  let recEngine = null, recSqueal = null;
+  Promise.all(['engine_idle', 'engine_load', 'tyre_squeal'].map((n) => loadRec(n).catch(() => {}))).then(() => {
+    if (rec.engine_idle && rec.engine_load) {
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2000; lp.Q.value = 0.7;
+      lp.connect(sfxBus);
+      recEngine = { lp, idle: loopNode(rec.engine_idle, lp), load: loopNode(rec.engine_load, lp) };
+    }
+    if (rec.tyre_squeal) recSqueal = loopNode(rec.tyre_squeal, sfxBus);
+  });
+
   const GEARS = [0, 9, 17, 25, 33, 41];
   let rpm = 900;
   function update({ speed = 0, throttle = false, slip = 0, onSand = false, paused = false, dt = 1 / 60 }) {
@@ -177,14 +203,33 @@ export function createAudio() {
     eng[1].frequency.setTargetAtTime(f * 1.505, t, 0.03);
     eng[2].frequency.setTargetAtTime(f * 0.5, t, 0.03);
     engF.frequency.setTargetAtTime(380 + (throttle ? 1400 : 500) * (rpm / 5500), t, 0.05);
-    engG.gain.setTargetAtTime(paused ? 0.05 : 0.09 + (throttle ? 0.12 : 0.03), t, 0.06);
+    if (recEngine) {
+      engG.gain.setTargetAtTime(0.0001, t, 0.05);
+      // compress the top end so the recordings are never pitched up more than ~3x
+      const sRpm = rpm <= 2200 ? rpm : 2200 + (rpm - 2200) * 0.5;
+      const x = Math.min(Math.max((sRpm - 850) / (1700 - 850), 0), 1);   // idle -> load crossfade
+      const level = paused ? 0.35 : throttle ? 1 : 0.6;
+      recEngine.idle.src.playbackRate.setTargetAtTime(Math.max(sRpm / IDLE_RPM, 0.85), t, 0.04);
+      recEngine.load.src.playbackRate.setTargetAtTime(Math.max(sRpm / LOAD_RPM, 0.6), t, 0.04);
+      recEngine.idle.g.gain.setTargetAtTime(0.0001 + Math.cos(x * Math.PI / 2) * 0.55 * level, t, 0.06);
+      recEngine.load.g.gain.setTargetAtTime(0.0001 + Math.sin(x * Math.PI / 2) * 0.6 * level, t, 0.06);
+      recEngine.lp.frequency.setTargetAtTime(throttle && !paused ? 9000 : 1800, t, 0.08);   // muffled off-throttle
+    } else {
+      engG.gain.setTargetAtTime(paused ? 0.05 : 0.09 + (throttle ? 0.12 : 0.03), t, 0.06);
+    }
 
     const sq = !paused && !onSand ? Math.min(Math.max((slip - 0.2) * 2.2, 0), 1) * Math.min(speed / 12, 1) : 0;
-    sqG.gain.setTargetAtTime(0.0001 + sq * 0.28, t, 0.05);
+    if (recSqueal) {
+      sqG.gain.setTargetAtTime(0.0001, t, 0.05);
+      recSqueal.g.gain.setTargetAtTime(0.0001 + sq * 0.6, t, 0.05);
+      recSqueal.src.playbackRate.setTargetAtTime(0.9 + Math.min(slip, 1) * 0.2, t, 0.1);
+    } else {
+      sqG.gain.setTargetAtTime(0.0001 + sq * 0.28, t, 0.05);
+    }
     sqF1.frequency.setTargetAtTime(1300 + slip * 500, t, 0.1);
     sandG.gain.setTargetAtTime(!paused && onSand ? 0.0001 + Math.min(speed / 20, 1) * 0.35 : 0.0001, t, 0.1);
     windG.gain.setTargetAtTime(paused ? 0.0001 : 0.0001 + Math.min(speed / 40, 1) ** 2 * 0.12, t, 0.2);
-    musicBus.gain.setTargetAtTime(paused ? 0.16 : 0.32, t, 0.3);
+    musicBus.gain.setTargetAtTime(!musicEnabled ? 0.0001 : paused ? 0.16 : 0.32, t, 0.3);
   }
 
   function event(name, amount = 1) {
@@ -216,6 +261,7 @@ export function createAudio() {
   }
 
   let muted = false;
+  let musicEnabled = true;
   return {
     async start() {
       if (ctx.state === 'suspended') await ctx.resume();
@@ -238,6 +284,13 @@ export function createAudio() {
     },
     update,
     event,
+    setMusic(on) {          // the generated Khaleeji loop; switched off while the radio plays
+      musicEnabled = on;
+      musicBus.gain.setTargetAtTime(on ? 0.32 : 0.0001, ctx.currentTime, 0.2);
+      if (fileMusic) { if (on) fileMusic.play().catch(() => {}); else fileMusic.pause(); }
+    },
+    get music() { return musicEnabled; },
+    get recorded() { return { engine: !!recEngine, squeal: !!recSqueal }; },
     setMuted(m) {
       muted = m;
       master.gain.setTargetAtTime(m ? 0 : 0.9, ctx.currentTime, 0.05);
