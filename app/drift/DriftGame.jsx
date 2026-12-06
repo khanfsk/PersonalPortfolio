@@ -972,8 +972,19 @@ function loadYouTubeApi() {
 function Radio({ on, setOn, muted, audioRef }) {
   const hostRef = useRef(null);
   const playerRef = useRef(null);
+  const trackRef = useRef(0);
+  const failsRef = useRef(0);
   const [status, setStatus] = useState('off');
   const [track, setTrack] = useState(0);
+
+  // We run the playlist ourselves (one video loaded at a time) so tracks only change when a song
+  // ends or a button is pressed. YouTube's own playlist/loop mode could jump between tracks.
+  const play = (i) => {
+    const n = (i + RADIO.length) % RADIO.length;
+    trackRef.current = n;
+    setTrack(n);
+    playerRef.current?.loadVideoById?.(RADIO[n].videoId);
+  };
 
   useEffect(() => {
     audioRef.current?.setMusic(!on);
@@ -983,19 +994,26 @@ function Radio({ on, setOn, muted, audioRef }) {
     if (playerRef.current) { playerRef.current.playVideo(); return; }
     loadYouTubeApi().then((YT) => {
       if (cancelled || playerRef.current) return;
+      window.__driftRadio?.destroy?.();          // never leave a second player running (e.g. after a hot reload)
       playerRef.current = new YT.Player(hostRef.current, {
+        videoId: RADIO[trackRef.current].videoId,
         width: 200, height: 200,
-        playerVars: { listType: 'playlist', playlist: RADIO.map((r) => r.videoId).join(','), loop: 1, autoplay: 1, controls: 0, disablekb: 1, playsinline: 1, rel: 0, iv_load_policy: 3, fs: 0 },
+        playerVars: { autoplay: 1, controls: 0, disablekb: 1, playsinline: 1, rel: 0, iv_load_policy: 3, fs: 0 },
         events: {
           onReady: (e) => { if (muted) e.target.mute(); e.target.setVolume(70); e.target.playVideo(); },
           onStateChange: (e) => {
+            if (e.data === 1) failsRef.current = 0;                   // playing fine again
+            if (e.data === 0) { play(trackRef.current + 1); return; } // song finished: next, wrapping round
             setStatus(e.data === 1 ? 'playing' : e.data === 2 ? 'paused' : e.data === 3 ? 'tuning' : 'ready');
-            const i = e.target.getPlaylistIndex?.();
-            if (typeof i === 'number' && i >= 0) setTrack(i);
           },
-          onError: () => { if (RADIO.length > 1) playerRef.current?.nextVideo(); else { setStatus('unavailable'); audioRef.current?.setMusic(true); } },
+          onError: (e) => {
+            // 100/101/150: this video can't be played here -> try the next one, once per track
+            if ([100, 101, 150].includes(e.data) && failsRef.current < RADIO.length - 1) { failsRef.current++; play(trackRef.current + 1); }
+            else if ([100, 101, 150].includes(e.data)) { setStatus('unavailable'); audioRef.current?.setMusic(true); }
+          },
         },
       });
+      window.__driftRadio = playerRef.current;
     });
     return () => { cancelled = true; };
   }, [on]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1006,7 +1024,11 @@ function Radio({ on, setOn, muted, audioRef }) {
     if (muted) p.mute(); else p.unMute();
   }, [muted]);
 
-  useEffect(() => () => { playerRef.current?.destroy?.(); playerRef.current = null; }, []);
+  useEffect(() => () => {
+    playerRef.current?.destroy?.();
+    if (window.__driftRadio === playerRef.current) window.__driftRadio = null;
+    playerRef.current = null;
+  }, []);
 
   const p = playerRef.current;
   const playing = status === 'playing';
@@ -1026,7 +1048,7 @@ function Radio({ on, setOn, muted, audioRef }) {
       </div>
       {on && (
         <div className="px-3 pt-2 flex items-center justify-center gap-2">
-          <button aria-label="Previous song" className={btn} disabled={!p} onClick={() => p?.previousVideo()}>
+          <button aria-label="Previous song" className={btn} disabled={!p} onClick={() => play(trackRef.current - 1)}>
             <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><rect x="1" y="2" width="2" height="10" /><path d="M13 2v10L4 7z" /></svg>
           </button>
           <button aria-label={playing ? 'Pause' : 'Play'} className={btn} disabled={!p} onClick={() => (playing ? p?.pauseVideo() : p?.playVideo())}>
@@ -1034,7 +1056,7 @@ function Radio({ on, setOn, muted, audioRef }) {
               ? <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><rect x="2" y="2" width="3.5" height="10" /><rect x="8.5" y="2" width="3.5" height="10" /></svg>
               : <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><path d="M3 2v10l9-5z" /></svg>}
           </button>
-          <button aria-label="Next song" className={btn} disabled={!p} onClick={() => p?.nextVideo()}>
+          <button aria-label="Next song" className={btn} disabled={!p} onClick={() => play(trackRef.current + 1)}>
             <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><path d="M1 2v10l9-5z" /><rect x="11" y="2" width="2" height="10" /></svg>
           </button>
         </div>
