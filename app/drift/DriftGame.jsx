@@ -978,7 +978,6 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
    YouTube's terms require the player itself to stay visible (at least 200x200), so it is shown,
    with YouTube's own controls hidden. While it plays, the generated Khaleeji loop is off. */
 const RADIO = [
-  { videoId: 'qIMEjB4hCSc', title: 'loud arab music', channel: 'Destroyercon' },
   { videoId: 'v5F4q6t_hPA', title: 'Hajwala Drift Music (Run Fa cover by Ice MC)', channel: 'HAJWALA - FM' },
 ];
 
