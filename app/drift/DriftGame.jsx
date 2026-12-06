@@ -10,6 +10,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 const CAR_MODEL = { url: '/models/prado.glb' };
 import { experiences, projects, skills } from '../data';
 import { createAudio } from './audio';
+import { makeDesert, makeDatePalm, makeRestaurantRow, onPaved } from './environment';
 
 /* ---------------- world layout (metres) ---------------- */
 const LOT_R = 120;          // asphalt lot radius
@@ -229,36 +230,6 @@ async function loadCarModel(car, isDisposed) {
   }
 }
 
-function makePalm(rng) {
-  const g = new THREE.Group();
-  const trunkMat = new THREE.MeshStandardMaterial({ color: '#8a6a45', roughness: 1, flatShading: true });
-  const leafMat = new THREE.MeshStandardMaterial({ color: '#4d7a3a', roughness: 0.9, flatShading: true, side: THREE.DoubleSide });
-  const h = 7 + rng() * 4;
-  const lean = (rng() - 0.5) * 0.25;
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.38, h, 7), trunkMat);
-  trunk.position.y = h / 2;
-  trunk.castShadow = true;
-  const top = new THREE.Group();
-  top.position.y = h;
-  const n = 9;
-  for (let i = 0; i < n; i++) {
-    const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.55, 4.2, 4), leafMat);
-    leaf.scale.z = 0.18;
-    leaf.position.y = 0;
-    leaf.geometry.translate(0, 2.1, 0);
-    leaf.rotation.order = 'YXZ';
-    leaf.rotation.y = (i / n) * Math.PI * 2 + rng() * 0.3;
-    leaf.rotation.x = 1.05 + rng() * 0.35;
-    leaf.castShadow = true;
-    top.add(leaf);
-  }
-  const lg = new THREE.Group();
-  lg.add(trunk, top);
-  lg.rotation.z = lean;
-  g.add(lg);
-  return g;
-}
-
 /* ---------------- the component ---------------- */
 export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) {
   const mountRef = useRef(null);
@@ -351,34 +322,9 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
     sun.shadow.normalBias = 0.04;
     scene.add(sun, sun.target);
 
-    /* ground: flat sand near the lot, dunes further out */
+    /* ground: dune desert with wind ripples (environment.js) */
     const rng = (() => { let s = 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
-    const groundGeo = new THREE.PlaneGeometry(3000, 3000, 160, 160);
-    groundGeo.rotateX(-Math.PI / 2);
-    const gp = groundGeo.attributes.position;
-    for (let i = 0; i < gp.count; i++) {
-      const x = gp.getX(i), z = gp.getZ(i);
-      const r = Math.hypot(x, z);
-      const t = clamp((r - 270) / 220, 0, 1);
-      const dune = 14 * Math.sin(x * 0.011 + Math.sin(z * 0.006) * 2) + 9 * Math.sin(z * 0.017 + x * 0.004) + 6 * Math.sin((x + z) * 0.03);
-      gp.setY(i, t * t * (dune + 12) - 0.05);
-    }
-    groundGeo.computeVertexNormals();
-    const sandC = document.createElement('canvas');
-    sandC.width = sandC.height = 256;
-    const sc = sandC.getContext('2d');
-    sc.fillStyle = PAL.sand; sc.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 9000; i++) {
-      const v = rng();
-      sc.fillStyle = v > 0.5 ? 'rgba(255,240,210,0.25)' : 'rgba(150,110,60,0.18)';
-      sc.fillRect(rng() * 256, rng() * 256, 1, 1);
-    }
-    const sandTex = canvasTex(sandC);
-    sandTex.wrapS = sandTex.wrapT = THREE.RepeatWrapping;
-    sandTex.repeat.set(220, 220);
-    const ground = new THREE.Mesh(groundGeo, new THREE.MeshStandardMaterial({ map: sandTex, roughness: 1, flatShading: true }));
-    ground.receiveShadow = true;
-    scene.add(ground);
+    scene.add(makeDesert({ lotR: LOT_R }));
 
     /* asphalt lot with painted bays; skid marks are drawn into the same canvas */
     const S = 1024;
@@ -487,18 +433,34 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
     // redraw boards once the Arabic web font has loaded
     document.fonts?.load(`700 150px ${arabicFamily}`).then(() => {
       boards.forEach((b) => { drawBoard(b.c, b.zn); b.tex.needsUpdate = true; });
+      shops?.redrawSigns();
     }).catch(() => {});
 
-    /* palms and lamps around the lot */
-    for (let i = 0; i < 30; i++) {
-      const a = (i / 30) * Math.PI * 2 + rng() * 0.12;
-      const near = ZONES.some((zn) => Math.abs(Math.atan2(Math.sin(a - zn.a), Math.cos(a - zn.a))) < 0.12);
-      if (near) continue;
-      const d = LOT_R + 9 + rng() * 22;
-      const p = makePalm(rng);
-      p.position.set(Math.sin(a) * d, 0, Math.cos(a) * d);
-      scene.add(p);
-      obstacles.push({ x: p.position.x, z: p.position.z, r: 0.45 });
+    /* restaurants beside the lot, between the Experience and Projects billboards */
+    const SHOPS_A = Math.PI / 4;
+    const shops = makeRestaurantRow({ angle: SHOPS_A, distance: 160, arabicFamily });
+    scene.add(shops.group);
+    obstacles.push(...shops.obstacles);
+
+    /* date palms around the lot */
+    for (let i = 0; i < 34; i++) {
+      const a = (i / 34) * Math.PI * 2 + rng() * 0.1;
+      const angDist = (b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+      if (ZONES.some((zn) => angDist(zn.a) < 0.12) || angDist(SHOPS_A) < 0.22) continue;
+      const d = LOT_R + 8 + rng() * 26;
+      const palm = makeDatePalm(rng);
+      palm.position.set(Math.sin(a) * d, 0, Math.cos(a) * d);
+      palm.rotation.y = rng() * Math.PI * 2;
+      scene.add(palm);
+      obstacles.push({ x: palm.position.x, z: palm.position.z, r: 0.4 });
+    }
+    // a few palms framing the shops
+    for (const off of [-1, 1]) {
+      const a = SHOPS_A + off * 0.19, d = 152;
+      const palm = makeDatePalm(rng);
+      palm.position.set(Math.sin(a) * d, 0, Math.cos(a) * d);
+      scene.add(palm);
+      obstacles.push({ x: palm.position.x, z: palm.position.z, r: 0.4 });
     }
     const lampMat = new THREE.MeshStandardMaterial({ color: '#4a4540', roughness: 0.6, metalness: 0.5 });
     const bulbMat = new THREE.MeshStandardMaterial({ color: '#fff1c9', emissive: '#ffd98a', emissiveIntensity: 0.8 });
@@ -516,16 +478,6 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
       g.add(pole, arm, head);
       scene.add(g);
       obstacles.push({ x: g.position.x, z: g.position.z, r: 0.25 });
-    }
-    // low villas on the horizon
-    const villaMat = new THREE.MeshStandardMaterial({ color: '#e8d6b4', roughness: 1, flatShading: true });
-    for (let i = 0; i < 26; i++) {
-      const a = rng() * Math.PI * 2;
-      const d = 330 + rng() * 120;
-      const w = 10 + rng() * 14, h = 5 + rng() * 6;
-      const v = box(w, h, 10 + rng() * 10, villaMat, Math.sin(a) * d, h / 2 - 1, Math.cos(a) * d);
-      v.rotation.y = a;
-      scene.add(v);
     }
 
     /* the car */
@@ -590,7 +542,7 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
       let vf = st.vx * fx + st.vz * fz;
       let vl = st.vx * lx + st.vz * lz;
       const r = Math.hypot(st.x, st.z);
-      const onSand = r > LOT_R;
+      const onSand = r > LOT_R && !onPaved(shops.paved, st.x, st.z);
       const max = onSand ? 26 : 44, eng = onSand ? 11 : 18;
 
       st.steer += (((k.left ? 1 : 0) - (k.right ? 1 : 0)) - st.steer) * Math.min(1, dt * 7);
@@ -628,14 +580,26 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
         if (vn > 0) { st.vx -= 1.4 * vn * nx; st.vz -= 1.4 * vn * nz; if (vn > 4) audio?.event('hit', vn); }
       }
       for (const o of obstacles) {
-        const dx = st.x - o.x, dz = st.z - o.z;
-        const d = Math.hypot(dx, dz), min = o.r + 1.3;
-        if (d < min && d > 0) {
-          const nx = dx / d, nz = dz / d;
-          st.x = o.x + nx * min; st.z = o.z + nz * min;
-          const vn = st.vx * nx + st.vz * nz;
-          if (vn < 0) { st.vx -= 1.4 * vn * nx; st.vz -= 1.4 * vn * nz; st.vx *= 0.7; st.vz *= 0.7; if (vn < -3) audio?.event('hit', -vn); }
+        let nx, nz, pen;
+        if (o.box) {
+          // oriented box: closest point in the box's frame, then push the car's 1.3 m circle out
+          const c = Math.cos(-o.rot), sn = Math.sin(-o.rot);
+          const dx = st.x - o.cx, dz = st.z - o.cz;
+          const lx = dx * c + dz * sn, lz = -dx * sn + dz * c;
+          const qx = clamp(lx, -o.hw, o.hw), qz = clamp(lz, -o.hd, o.hd);
+          let ex = lx - qx, ez = lz - qz, d = Math.hypot(ex, ez);
+          if (d >= 1.3) continue;
+          if (d < 1e-6) { ex = 0; ez = 1; d = 0; } else { ex /= d; ez /= d; }
+          const c2 = Math.cos(o.rot), s2 = Math.sin(o.rot);
+          nx = ex * c2 + ez * s2; nz = -ex * s2 + ez * c2; pen = 1.3 - d;
+        } else {
+          const dx = st.x - o.x, dz = st.z - o.z, d = Math.hypot(dx, dz), min = o.r + 1.3;
+          if (d >= min || d === 0) continue;
+          nx = dx / d; nz = dz / d; pen = min - d;
         }
+        st.x += nx * pen; st.z += nz * pen;
+        const vn = st.vx * nx + st.vz * nz;
+        if (vn < 0) { st.vx -= 1.4 * vn * nx; st.vz -= 1.4 * vn * nz; st.vx *= 0.7; st.vz *= 0.7; if (vn < -3) audio?.event('hit', -vn); }
       }
 
       // wheels, body lean
