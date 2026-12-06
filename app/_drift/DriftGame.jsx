@@ -981,7 +981,7 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
 
 /* In-car radio: plays the playlist through YouTube's embedded player with our own controls.
    YouTube's terms require the player itself to stay visible (at least 200x200), so it is shown,
-   with YouTube's own controls hidden. While it plays, the generated Khaleeji loop is off. */
+   with YouTube's own controls hidden. It is the only music in the game. */
 const RADIO = [
   { videoId: 'v5F4q6t_hPA', title: 'Hajwala Drift Music (Run Fa cover by Ice MC)', channel: 'HAJWALA - FM' },
   { videoId: 'b5e1ZBFVKek', title: 'Corona - The Rhythm Of The Night', channel: 'Happy Charlie' },
@@ -1020,7 +1020,6 @@ function Radio({ on, setOn, muted, audioRef, compact = false }) {
   };
 
   useEffect(() => {
-    audioRef.current?.setMusic(!on);
     if (!on) { playerRef.current?.pauseVideo?.(); setStatus('off'); return; }
     let cancelled = false;
     setStatus('tuning');
@@ -1042,7 +1041,7 @@ function Radio({ on, setOn, muted, audioRef, compact = false }) {
           onError: (e) => {
             // 100/101/150: this video can't be played here -> try the next one, once per track
             if ([100, 101, 150].includes(e.data) && failsRef.current < RADIO.length - 1) { failsRef.current++; play(trackRef.current + 1); }
-            else if ([100, 101, 150].includes(e.data)) { setStatus('unavailable'); audioRef.current?.setMusic(true); }
+            else if ([100, 101, 150].includes(e.data)) setStatus('unavailable');
           },
         },
       });
@@ -1105,8 +1104,8 @@ function Radio({ on, setOn, muted, audioRef, compact = false }) {
         </div>
       )}
       <div className="px-3 py-2 font-mono text-[10px] leading-snug opacity-75">
-        {!on ? 'Playing the built-in Khaleeji loop'
-          : status === 'unavailable' ? 'Songs unavailable. Playing the Khaleeji loop.'
+        {!on ? 'Radio off'
+          : status === 'unavailable' ? 'Songs unavailable right now.'
           : <>{now.title} · {now.channel}</>}
       </div>
     </div>

@@ -1,33 +1,12 @@
-/* Game audio (Web Audio API):
+/* Game audio (Web Audio API). Music comes only from the in-game YouTube radio.
    - engine from a real Prado J150 recording (SHIFTCAR, used with permission), with CC0 Freesound #379914
      "4WD Engine & Rev" as a fallback; tyre squeal from CC0 #628044 "palenie_opon"; pitch-shifted with RPM
-   - an original Khaleeji-style loop, synthesised: tabl/darbuka/riq groove with layered hand claps,
-     an oud-like pluck in maqam Bayati (with its quarter-tone) over a drone bass
-   - synthesised sand rumble, wind and short event sounds; synthesised engine as a fallback
-   If public/audio/khaleeji.mp3 exists it is played instead of the generated music. */
+   - synthesised sand rumble, wind and short chimes; synthesised engine as a last-resort fallback */
 
-const BPM = 96;
-const STEPS = 12;                          // one bar = 4 beats x 3 triplet steps (swung Gulf feel)
-const STEP = 60 / BPM / 3;
 const D3 = 146.83;
 // Maqam Bayati on D: D, E half-flat, F, G, A, Bb, C, D (semitones from D)
 const BAYATI = [0, 1.5, 3, 5, 7, 8, 10, 12, 13.5, 15, 17];
 const freq = (deg, oct = 0) => D3 * 2 ** ((BAYATI[((deg % 7) + 7) % 7] + 12 * (Math.floor(deg / 7) + oct)) / 12);
-
-// Original melody: [step within bar, scale degree, length in steps]; 4-bar phrases, null = rest bar
-const PHRASES = [
-  [[[0, 4, 2], [3, 3, 1], [4, 2, 2], [6, 1, 1], [7, 2, 2], [9, 0, 3]],
-   [[0, 2, 1], [1, 3, 1], [2, 4, 2], [4, 5, 1], [5, 4, 1], [6, 3, 3], [9, 2, 3]],
-   [[0, 4, 2], [3, 6, 1], [4, 5, 2], [6, 4, 1], [7, 3, 2], [9, 2, 1], [10, 1, 2]],
-   [[0, 2, 3], [3, 1, 2], [6, 0, 6]]],
-  [[[0, 7, 3], [3, 6, 1], [4, 5, 1], [5, 4, 1], [6, 5, 3], [9, 4, 3]],
-   [[0, 3, 2], [2, 4, 1], [3, 5, 2], [5, 4, 1], [6, 3, 2], [8, 2, 1], [9, 1, 3]],
-   [[0, 2, 1], [1, 1, 1], [2, 2, 1], [3, 4, 3], [6, 3, 1], [7, 2, 1], [8, 1, 1], [9, 2, 3]],
-   [[0, 1, 2], [2, 0, 1], [3, 1, 3], [6, 0, 6]]],
-];
-const DUM = [0, 5, 6];
-const TAK = [3, 9, 11];
-const CLAP = [3, 9];
 
 export function createAudio() {
   const AC = window.AudioContext || window.webkitAudioContext;
@@ -35,111 +14,18 @@ export function createAudio() {
   const ctx = new AC();
   const master = ctx.createGain(); master.gain.value = 0.9; master.connect(ctx.destination);
   const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.connect(master);
-  const musicBus = ctx.createGain(); musicBus.gain.value = 0.32; musicBus.connect(comp);
   const sfxBus = ctx.createGain(); sfxBus.gain.value = 0.55; sfxBus.connect(comp);
-
-  // a little room for the music
-  const verb = ctx.createConvolver();
-  const ir = ctx.createBuffer(2, ctx.sampleRate * 1.6, ctx.sampleRate);
-  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 3; }
-  verb.buffer = ir;
-  const verbGain = ctx.createGain(); verbGain.gain.value = 0.22;
-  verb.connect(verbGain); verbGain.connect(musicBus);
 
   const noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
   { const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
   const noiseSrc = () => { const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.loop = true; return s; };
 
-  /* ---------- percussion and instruments ---------- */
+  /* ---------- helpers ---------- */
   function env(g, t, a, peak, d) {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(peak, t + a);
     g.gain.exponentialRampToValueAtTime(0.0001, t + a + d);
   }
-  function dum(t, v = 1) {                       // deep tabl stroke
-    const o = ctx.createOscillator(), g = ctx.createGain();
-    o.type = 'sine'; o.frequency.setValueAtTime(115, t); o.frequency.exponentialRampToValueAtTime(52, t + 0.18);
-    env(g, t, 0.004, 0.9 * v, 0.32);
-    o.connect(g); g.connect(musicBus); o.start(t); o.stop(t + 0.4);
-  }
-  function tak(t, v = 1) {                       // dry darbuka rim
-    const n = noiseSrc(), f = ctx.createBiquadFilter(), g = ctx.createGain();
-    f.type = 'bandpass'; f.frequency.value = 2400; f.Q.value = 1.4;
-    env(g, t, 0.002, 0.45 * v, 0.07);
-    n.connect(f); f.connect(g); g.connect(musicBus); n.start(t, Math.random()); n.stop(t + 0.1);
-    const o = ctx.createOscillator(), g2 = ctx.createGain();
-    o.type = 'triangle'; o.frequency.value = 520;
-    env(g2, t, 0.002, 0.25 * v, 0.05);
-    o.connect(g2); g2.connect(musicBus); o.start(t); o.stop(t + 0.08);
-  }
-  function clap(t, v = 1) {                      // tasfeeq: several hands, slightly apart
-    for (let k = 0; k < 4; k++) {
-      const tt = t + k * 0.009 + Math.random() * 0.006;
-      const n = noiseSrc(), f = ctx.createBiquadFilter(), g = ctx.createGain();
-      f.type = 'bandpass'; f.frequency.value = 1100 + k * 180; f.Q.value = 0.9;
-      env(g, tt, 0.001, 0.32 * v, 0.09);
-      n.connect(f); f.connect(g); g.connect(musicBus); g.connect(verb); n.start(tt, Math.random()); n.stop(tt + 0.14);
-    }
-  }
-  function riq(t, v) {                           // jingles
-    const n = noiseSrc(), f = ctx.createBiquadFilter(), g = ctx.createGain();
-    f.type = 'highpass'; f.frequency.value = 7000;
-    env(g, t, 0.001, 0.12 * v, 0.05);
-    n.connect(f); f.connect(g); g.connect(musicBus); n.start(t, Math.random()); n.stop(t + 0.07);
-  }
-  function oud(t, hz, len, v = 1) {              // plucked string: bright attack, quick decay, slight pitch settle
-    const out = ctx.createGain(); out.gain.value = 0.0001;
-    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 3;
-    lp.frequency.setValueAtTime(3800, t); lp.frequency.exponentialRampToValueAtTime(700, t + 0.35);
-    for (const [type, mul, amp] of [['sawtooth', 1, 0.55], ['triangle', 2, 0.25], ['square', 1.004, 0.12]]) {
-      const o = ctx.createOscillator(), g = ctx.createGain();
-      o.type = type;
-      o.frequency.setValueAtTime(hz * mul * 1.012, t);
-      o.frequency.exponentialRampToValueAtTime(hz * mul, t + 0.03);
-      g.gain.value = amp;
-      o.connect(g); g.connect(lp); o.start(t); o.stop(t + len + 0.6);
-    }
-    out.gain.setValueAtTime(0.0001, t);
-    out.gain.exponentialRampToValueAtTime(0.38 * v, t + 0.006);
-    out.gain.exponentialRampToValueAtTime(0.12 * v, t + 0.12);
-    out.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(len, 0.25) + 0.45);
-    lp.connect(out); out.connect(musicBus); out.connect(verb);
-    // oud players re-pick long notes: a soft tremolo pick
-    if (len > 0.5) oud(t + len * 0.55, hz, len * 0.45, v * 0.45);
-  }
-  // drone bass: D with a slow swell, A on the second half of some bars
-  const drone = ctx.createOscillator(), droneF = ctx.createBiquadFilter(), droneG = ctx.createGain();
-  drone.type = 'sawtooth'; drone.frequency.value = D3 / 2;
-  droneF.type = 'lowpass'; droneF.frequency.value = 260;
-  droneG.gain.value = 0.0001;
-  drone.connect(droneF); droneF.connect(droneG); droneG.connect(musicBus);
-  drone.start();
-
-  /* ---------- scheduler ---------- */
-  let step = 0, bar = 0, nextT = 0, timer = 0, musicOn = false, fileMusic = null;
-  function schedule() {
-    while (nextT < ctx.currentTime + 0.15) {
-      const s = step % STEPS, t = nextT;
-      const fill = bar % 8 === 7;               // a busier last bar every 8
-      if (DUM.includes(s)) dum(t, s === 0 ? 1 : 0.75);
-      if (TAK.includes(s) || (fill && s % 2 === 1)) tak(t, s === 11 ? 0.6 : 0.9);
-      if (CLAP.includes(s) && bar % 4 !== 0) clap(t, 1);
-      riq(t, s % 3 === 0 ? 1 : 0.45);
-      if (s === 0) {
-        droneG.gain.setTargetAtTime(0.14, t, 0.4);
-        drone.frequency.setValueAtTime(bar % 4 === 2 ? freq(4, -1) / 2 : D3 / 2, t);
-      }
-      // melody: phrase A twice, phrase B twice, with a breathing bar every 16
-      const phrase = PHRASES[Math.floor(bar / 8) % 2][bar % 4];
-      if (bar % 16 !== 15 && phrase) {
-        for (const [ps, deg, len] of phrase) if (ps === s) oud(t, freq(deg, bar % 8 >= 4 && deg < 3 ? 1 : 0), len * STEP);
-      }
-      nextT += STEP * (s % 3 === 1 ? 0.92 : s % 3 === 2 ? 1.08 : 1);   // gentle swing
-      step++;
-      if (step % STEPS === 0) bar++;
-    }
-  }
-
   /* ---------- engine, tyres, sand, wind ---------- */
   const eng = [ctx.createOscillator(), ctx.createOscillator(), ctx.createOscillator()];
   const engF = ctx.createBiquadFilter(); engF.type = 'lowpass'; engF.frequency.value = 500; engF.Q.value = 2;
@@ -256,7 +142,6 @@ export function createAudio() {
     sqF1.frequency.setTargetAtTime(1300 + slip * 500, t, 0.1);
     sandG.gain.setTargetAtTime(!paused && onSand ? 0.0001 + Math.min(speed / 20, 1) * 0.35 : 0.0001, t, 0.1);
     windG.gain.setTargetAtTime(paused ? 0.0001 : 0.0001 + Math.min(speed / 40, 1) ** 2 * 0.12, t, 0.2);
-    musicBus.gain.setTargetAtTime(!musicEnabled ? 0.0001 : paused ? 0.16 : 0.32, t, 0.3);
   }
 
   function event(name, amount = 1) {
@@ -288,35 +173,12 @@ export function createAudio() {
   }
 
   let muted = false;
-  let musicEnabled = true;
   return {
     async start() {
       if (ctx.state === 'suspended') await ctx.resume();
-      if (musicOn) return;
-      musicOn = true;
-      try {
-        const head = await fetch('/audio/khaleeji.mp3', { method: 'HEAD' });
-        if (head.ok && (head.headers.get('content-type') || '').includes('audio')) {
-          fileMusic = new Audio('/audio/khaleeji.mp3');
-          fileMusic.loop = true;
-          const src = ctx.createMediaElementSource(fileMusic);
-          src.connect(musicBus);
-          droneG.gain.value = 0;
-          await fileMusic.play();
-          return;
-        }
-      } catch { /* fall back to the generated loop */ }
-      nextT = ctx.currentTime + 0.1;
-      timer = setInterval(schedule, 40);
     },
     update,
     event,
-    setMusic(on) {          // the generated Khaleeji loop; switched off while the radio plays
-      musicEnabled = on;
-      musicBus.gain.setTargetAtTime(on ? 0.32 : 0.0001, ctx.currentTime, 0.2);
-      if (fileMusic) { if (on) fileMusic.play().catch(() => {}); else fileMusic.pause(); }
-    },
-    get music() { return musicEnabled; },
     get rpm() { return rpm; },
     get gear() { return gear + 1; },
     setOverride(o) { override = o; },   // engine test mode: { rpm, throttle } or null
@@ -330,8 +192,6 @@ export function createAudio() {
     level() { const an = ctx.__an || (ctx.__an = (() => { const a = ctx.createAnalyser(); a.fftSize = 1024; master.connect(a); return a; })()); const d = new Float32Array(an.fftSize); an.getFloatTimeDomainData(d); return Math.max(...d.map(Math.abs)); },
     get state() { return ctx.state; },
     dispose() {
-      clearInterval(timer);
-      if (fileMusic) fileMusic.pause();
       ctx.close();
     },
   };
