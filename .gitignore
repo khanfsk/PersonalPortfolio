@@ -35,5 +35,3 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# Engine loops cut from the SHIFTCAR Prado J150 video: local preview only until permission is granted
-/public/audio/prado_*.wav

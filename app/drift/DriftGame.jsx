@@ -955,9 +955,13 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
   );
 }
 
-/* In-car radio: plays the chosen song through YouTube's embedded player (the player stays
-   visible, as YouTube's terms require). While it plays, the generated Khaleeji loop is off. */
-const RADIO = { videoId: 'qIMEjB4hCSc', title: 'loud arab music', channel: 'Destroyercon' };
+/* In-car radio: plays the playlist through YouTube's embedded player with our own controls.
+   YouTube's terms require the player itself to stay visible (at least 200x200), so it is shown,
+   with YouTube's own controls hidden. While it plays, the generated Khaleeji loop is off. */
+const RADIO = [
+  { videoId: 'qIMEjB4hCSc', title: 'loud arab music', channel: 'Destroyercon' },
+  { videoId: 'v5F4q6t_hPA', title: 'Hajwala Drift Music (Run Fa cover by Ice MC)', channel: 'HAJWALA - FM' },
+];
 
 function loadYouTubeApi() {
   if (window.YT?.Player) return Promise.resolve(window.YT);
@@ -977,6 +981,7 @@ function Radio({ on, setOn, muted, audioRef }) {
   const hostRef = useRef(null);
   const playerRef = useRef(null);
   const [status, setStatus] = useState('off');
+  const [track, setTrack] = useState(0);
 
   useEffect(() => {
     audioRef.current?.setMusic(!on);
@@ -987,13 +992,16 @@ function Radio({ on, setOn, muted, audioRef }) {
     loadYouTubeApi().then((YT) => {
       if (cancelled || playerRef.current) return;
       playerRef.current = new YT.Player(hostRef.current, {
-        videoId: RADIO.videoId,
         width: 200, height: 200,
-        playerVars: { autoplay: 1, loop: 1, playlist: RADIO.videoId, playsinline: 1, rel: 0, modestbranding: 1 },
+        playerVars: { listType: 'playlist', playlist: RADIO.map((r) => r.videoId).join(','), loop: 1, autoplay: 1, controls: 0, disablekb: 1, playsinline: 1, rel: 0, iv_load_policy: 3, fs: 0 },
         events: {
           onReady: (e) => { if (muted) e.target.mute(); e.target.setVolume(70); e.target.playVideo(); },
-          onStateChange: (e) => setStatus(e.data === 1 ? 'playing' : e.data === 2 ? 'paused' : e.data === 3 ? 'tuning' : 'ready'),
-          onError: () => { setStatus('unavailable'); audioRef.current?.setMusic(true); },
+          onStateChange: (e) => {
+            setStatus(e.data === 1 ? 'playing' : e.data === 2 ? 'paused' : e.data === 3 ? 'tuning' : 'ready');
+            const i = e.target.getPlaylistIndex?.();
+            if (typeof i === 'number' && i >= 0) setTrack(i);
+          },
+          onError: () => { if (RADIO.length > 1) playerRef.current?.nextVideo(); else { setStatus('unavailable'); audioRef.current?.setMusic(true); } },
         },
       });
     });
@@ -1008,6 +1016,11 @@ function Radio({ on, setOn, muted, audioRef }) {
 
   useEffect(() => () => { playerRef.current?.destroy?.(); playerRef.current = null; }, []);
 
+  const p = playerRef.current;
+  const playing = status === 'playing';
+  const btn = 'w-9 h-9 flex items-center justify-center border border-[#f2e6cc]/40 hover:bg-[#f2e6cc] hover:text-[#1c1510] transition-colors disabled:opacity-40';
+  const now = RADIO[track] || RADIO[0];
+
   return (
     <div className="pointer-events-auto bg-[#1c1510] text-[#f2e6cc] border-2 border-[#1c1510] shadow-[4px_4px_0_#a3301c] w-[13.25rem]">
       <div className="px-3 py-2 flex items-center justify-between gap-2 font-mono text-[11px]">
@@ -1016,13 +1029,28 @@ function Radio({ on, setOn, muted, audioRef }) {
           {on ? 'Turn off' : 'Turn on'}
         </button>
       </div>
-      <div className={on ? 'px-1.5 pb-1.5' : 'hidden'}>
+      <div className={on ? 'px-1.5' : 'hidden'}>
         <div ref={hostRef} />
       </div>
-      <div className="px-3 pb-2 font-mono text-[10px] leading-snug opacity-75">
-        {on
-          ? <>{status === 'unavailable' ? 'Song unavailable. Playing the Khaleeji loop.' : `${RADIO.title} · ${RADIO.channel}`}</>
-          : 'Playing the built-in Khaleeji loop'}
+      {on && (
+        <div className="px-3 pt-2 flex items-center justify-center gap-2">
+          <button aria-label="Previous song" className={btn} disabled={!p} onClick={() => p?.previousVideo()}>
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><rect x="1" y="2" width="2" height="10" /><path d="M13 2v10L4 7z" /></svg>
+          </button>
+          <button aria-label={playing ? 'Pause' : 'Play'} className={btn} disabled={!p} onClick={() => (playing ? p?.pauseVideo() : p?.playVideo())}>
+            {playing
+              ? <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><rect x="2" y="2" width="3.5" height="10" /><rect x="8.5" y="2" width="3.5" height="10" /></svg>
+              : <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><path d="M3 2v10l9-5z" /></svg>}
+          </button>
+          <button aria-label="Next song" className={btn} disabled={!p} onClick={() => p?.nextVideo()}>
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><path d="M1 2v10l9-5z" /><rect x="11" y="2" width="2" height="10" /></svg>
+          </button>
+        </div>
+      )}
+      <div className="px-3 py-2 font-mono text-[10px] leading-snug opacity-75">
+        {!on ? 'Playing the built-in Khaleeji loop'
+          : status === 'unavailable' ? 'Songs unavailable. Playing the Khaleeji loop.'
+          : <>{now.title} · {now.channel}</>}
       </div>
     </div>
   );
@@ -1034,6 +1062,7 @@ function ModelCredit({ className = '' }) {
       Car model: <a className="underline underline-offset-2" href="https://sketchfab.com/3d-models/toyota-land-cruiser-prado-5-door-j150-2009-23c070067bbf4cfc86ec6857edb3f93d" target="_blank" rel="noopener noreferrer">“Toyota Land Cruiser Prado 5-Door J150 2009”</a> by szymonpasterczyk,
       licensed <a className="underline underline-offset-2" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>.
       Modified: badges removed, materials replaced, geometry simplified.
+      Engine sound from SHIFTCAR’s <a className="underline underline-offset-2" href="https://www.youtube.com/watch?v=aDCIMA7RLQE" target="_blank" rel="noopener noreferrer">Prado J150 engine and exhaust note</a>, used with permission.
     </p>
   );
 }

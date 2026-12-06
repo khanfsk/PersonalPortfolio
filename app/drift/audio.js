@@ -1,6 +1,6 @@
 /* Game audio (Web Audio API):
-   - engine and tyre squeal from real recordings (public/audio/*.wav, cut from CC0 Freesound
-     recordings #379914 "4WD Engine & Rev" and #628044 "palenie_opon"), pitch-shifted with RPM
+   - engine from a real Prado J150 recording (SHIFTCAR, used with permission), with CC0 Freesound #379914
+     "4WD Engine & Rev" as a fallback; tyre squeal from CC0 #628044 "palenie_opon"; pitch-shifted with RPM
    - an original Khaleeji-style loop, synthesised: tabl/darbuka/riq groove with layered hand claps,
      an oud-like pluck in maqam Bayati (with its quarter-tone) over a drone bass
    - synthesised sand rumble, wind and short event sounds; synthesised engine as a fallback
@@ -165,7 +165,7 @@ export function createAudio() {
   /* ---------- recorded engine and tyres ---------- */
   // Engine sets, best first. Each layer is a loop and the RPM it was recorded at (measured from
   // its firing frequency); the game crossfades between neighbouring layers and pitch-shifts them.
-  // prado_*: cut from a Prado J150 4.0 V6 recording, used only if the files are present locally.
+  // prado_*: cut from SHIFTCAR's "Toyota Prado J 150 TX engine and exhaust note" video, used with permission.
   // engine_*: cut from CC0 Freesound #379914 "4WD Engine & Rev".
   const ENGINE_SETS = [
     { idle: 600, compress: false, layers: [['prado_idle', 588], ['prado_mid', 1873], ['prado_high', 3576]] },
