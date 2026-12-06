@@ -163,12 +163,18 @@ export function createAudio() {
   wind.connect(windF); windF.connect(windG); windG.connect(sfxBus); wind.start();
 
   /* ---------- recorded engine and tyres ---------- */
-  const IDLE_RPM = 735, LOAD_RPM = 1330;   // RPM each recording was made at (from its firing frequency)
-  const rec = {};
-  const loadRec = async (name) => {
+  // Engine sets, best first. Each layer is a loop and the RPM it was recorded at (measured from
+  // its firing frequency); the game crossfades between neighbouring layers and pitch-shifts them.
+  // prado_*: cut from a Prado J150 4.0 V6 recording, used only if the files are present locally.
+  // engine_*: cut from CC0 Freesound #379914 "4WD Engine & Rev".
+  const ENGINE_SETS = [
+    { idle: 600, compress: false, layers: [['prado_idle', 588], ['prado_mid', 1873], ['prado_high', 3576]] },
+    { idle: 900, compress: true, layers: [['engine_idle', 735], ['engine_load', 1330]] },
+  ];
+  const decode = async (name) => {
     const r = await fetch(`/audio/${name}.wav`);
     if (!r.ok) throw new Error(name);
-    rec[name] = await ctx.decodeAudioData(await r.arrayBuffer());
+    return ctx.decodeAudioData(await r.arrayBuffer());
   };
   const loopNode = (buf, dest) => {
     const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
@@ -177,14 +183,18 @@ export function createAudio() {
     return { src, g };
   };
   let recEngine = null, recSqueal = null;
-  Promise.all(['engine_idle', 'engine_load', 'tyre_squeal'].map((n) => loadRec(n).catch(() => {}))).then(() => {
-    if (rec.engine_idle && rec.engine_load) {
-      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2000; lp.Q.value = 0.7;
-      lp.connect(sfxBus);
-      recEngine = { lp, idle: loopNode(rec.engine_idle, lp), load: loopNode(rec.engine_load, lp) };
+  (async () => {
+    for (const set of ENGINE_SETS) {
+      try {
+        const bufs = await Promise.all(set.layers.map(([n]) => decode(n)));
+        const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2000; lp.Q.value = 0.7;
+        lp.connect(sfxBus);
+        recEngine = { ...set, lp, layers: set.layers.map(([name, ref], i) => ({ name, ref, ...loopNode(bufs[i], lp) })) };
+        break;
+      } catch { /* try the next set */ }
     }
-    if (rec.tyre_squeal) recSqueal = loopNode(rec.tyre_squeal, sfxBus);
-  });
+    try { recSqueal = loopNode(await decode('tyre_squeal'), sfxBus); } catch { /* synthesised fallback */ }
+  })();
 
   const GEARS = [0, 9, 17, 25, 33, 41];
   let rpm = 900;
@@ -193,10 +203,11 @@ export function createAudio() {
     let g = 1; while (g < GEARS.length - 1 && speed > GEARS[g]) g++;
     const lo = GEARS[g - 1], hi = GEARS[g];
     const inGear = Math.min(Math.max((speed - lo) / (hi - lo), 0), 1);
-    let target = speed < 0.5 ? 900 : 1400 + inGear * 3800;
+    const idleRpm = recEngine?.idle ?? 900;
+    let target = speed < 0.5 ? idleRpm : 1400 + inGear * 3800;
     if (throttle) target += 400;
     if (throttle && slip > 0.25) target += 1400 * Math.min(slip, 1);   // wheelspin flare
-    if (paused) target = 850;
+    if (paused) target = idleRpm;
     rpm += (target - rpm) * Math.min(1, dt * (target > rpm ? 6 : 3.5));
     const f = (rpm / 60) * 3;                                          // straight-six: 3 pulses per rev
     eng[0].frequency.setTargetAtTime(f, t, 0.03);
@@ -205,14 +216,19 @@ export function createAudio() {
     engF.frequency.setTargetAtTime(380 + (throttle ? 1400 : 500) * (rpm / 5500), t, 0.05);
     if (recEngine) {
       engG.gain.setTargetAtTime(0.0001, t, 0.05);
-      // compress the top end so the recordings are never pitched up more than ~3x
-      const sRpm = rpm <= 2200 ? rpm : 2200 + (rpm - 2200) * 0.5;
-      const x = Math.min(Math.max((sRpm - 850) / (1700 - 850), 0), 1);   // idle -> load crossfade
+      const L = recEngine.layers;
+      // the CC0 set is recorded low, so its top end is compressed to avoid pitching it past ~3x
+      const sRpm = recEngine.compress && rpm > 2200 ? 2200 + (rpm - 2200) * 0.5 : rpm;
       const level = paused ? 0.35 : throttle ? 1 : 0.6;
-      recEngine.idle.src.playbackRate.setTargetAtTime(Math.max(sRpm / IDLE_RPM, 0.85), t, 0.04);
-      recEngine.load.src.playbackRate.setTargetAtTime(Math.max(sRpm / LOAD_RPM, 0.6), t, 0.04);
-      recEngine.idle.g.gain.setTargetAtTime(0.0001 + Math.cos(x * Math.PI / 2) * 0.55 * level, t, 0.06);
-      recEngine.load.g.gain.setTargetAtTime(0.0001 + Math.sin(x * Math.PI / 2) * 0.6 * level, t, 0.06);
+      L.forEach((layer, i) => {
+        // equal-power crossfade between the two layers whose reference RPMs bracket sRpm
+        let w = 0;
+        const lo = L[i - 1]?.ref, hi = L[i + 1]?.ref;
+        if (sRpm <= layer.ref) w = lo === undefined ? 1 : Math.sin(Math.min(Math.max((sRpm - lo) / (layer.ref - lo), 0), 1) * Math.PI / 2);
+        else w = hi === undefined ? 1 : Math.cos(Math.min(Math.max((sRpm - layer.ref) / (hi - layer.ref), 0), 1) * Math.PI / 2);
+        layer.src.playbackRate.setTargetAtTime(Math.min(Math.max(sRpm / layer.ref, 0.6), 2.4), t, 0.04);
+        layer.g.gain.setTargetAtTime(0.0001 + w * 0.6 * level, t, 0.06);
+      });
       recEngine.lp.frequency.setTargetAtTime(throttle && !paused ? 9000 : 1800, t, 0.08);   // muffled off-throttle
     } else {
       engG.gain.setTargetAtTime(paused ? 0.05 : 0.09 + (throttle ? 0.12 : 0.03), t, 0.06);
@@ -290,7 +306,7 @@ export function createAudio() {
       if (fileMusic) { if (on) fileMusic.play().catch(() => {}); else fileMusic.pause(); }
     },
     get music() { return musicEnabled; },
-    get recorded() { return { engine: !!recEngine, squeal: !!recSqueal }; },
+    get recorded() { return { engine: recEngine ? recEngine.layers.map((l) => l.name) : null, squeal: !!recSqueal }; },
     setMuted(m) {
       muted = m;
       master.gain.setTargetAtTime(m ? 0 : 0.9, ctx.currentTime, 0.05);
