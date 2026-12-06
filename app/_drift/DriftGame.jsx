@@ -242,6 +242,8 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
   const [started, setStarted] = useState(false);
   const [reader, setReader] = useState(false);
   const [touch, setTouch] = useState(false);
+  const [compact, setCompact] = useState(false);   // phone-sized screen: smaller HUD, radio starts closed
+  const [infoOpen, setInfoOpen] = useState(false);
   const pausedRef = useRef(true);
   const startedRef = useRef(false);
   const lastZoneRef = useRef(null);
@@ -251,7 +253,7 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
   const [engineTest, setEngineTest] = useState(null);   // /drift?enginetest: { rpm, throttle }
   useEffect(() => { if (new URLSearchParams(window.location.search).has('enginetest')) setEngineTest({ rpm: 600, throttle: false }); }, []);
   useEffect(() => { audioRef.current?.setOverride(engineTest); }, [engineTest, started]);
-  const begin = () => { setStarted(true); audioRef.current?.start(); setRadioOn(true); };
+  const begin = () => { setStarted(true); audioRef.current?.start(); setRadioOn(!window.matchMedia('(max-width: 640px), (max-height: 500px)').matches); };
 
   useEffect(() => {
     pausedRef.current = !started || !!zone || reader;
@@ -260,6 +262,9 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
 
   useEffect(() => {
     setTouch(window.matchMedia('(pointer: coarse)').matches);
+    const mq = window.matchMedia('(max-width: 640px), (max-height: 500px)');
+    const onMq = () => setCompact(mq.matches);
+    onMq(); mq.addEventListener('change', onMq);
     const mount = mountRef.current;
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
@@ -677,6 +682,7 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
 
       st.speed = speed; st.slip = slip; st.onSand = onSand;
       setText('speed', String(Math.round(speed * 3.6)));
+      setText('speedC', String(Math.round(speed * 3.6)));
       setText('cur', fmt(drift.cur));
       if (hud.current.curWrap) hud.current.curWrap.style.opacity = drift.cur > 30 ? '1' : '0';
     }
@@ -732,7 +738,8 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
         camPos.lerp(tmp, 0.05);
         look.set(0, 1.2, 0);
       } else {
-        tmp.set(st.x - dx * CAM.dist, CAM.height, st.z - dz * CAM.dist);
+        const tall = clamp((1 - camera.aspect) / 0.55, 0, 1);   // portrait phones: pull back so you can see ahead
+        tmp.set(st.x - dx * (CAM.dist + 3.2 * tall), CAM.height + 1.3 * tall, st.z - dz * (CAM.dist + 3.2 * tall));
         camPos.lerp(tmp, 1 - Math.exp(-4.5 * dt));
         look.set(st.x + fx * CAM.ahead, CAM.lookY, st.z + fz * CAM.ahead);
       }
@@ -740,7 +747,8 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
       if (ov) { camPos.set(...ov.pos); look.set(...ov.look); }
       camera.position.copy(camPos);
       camera.lookAt(look);
-      camera.fov += (CAM.fov + Math.min(speed, 45) * CAM.fovKick - camera.fov) * Math.min(1, dt * 3);
+      const tallF = clamp((1 - camera.aspect) / 0.55, 0, 1);
+      camera.fov += (CAM.fov + 18 * tallF + Math.min(speed, 45) * CAM.fovKick - camera.fov) * Math.min(1, dt * 3);
       camera.updateProjectionMatrix();
 
       sky.position.copy(camera.position);
@@ -797,27 +805,48 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
     <div className="fixed inset-0 overflow-hidden bg-[#efc999] text-[#1c1510] select-none">
       <div ref={mountRef} className="absolute inset-0" />
 
-      {/* name card */}
-      <div className="absolute top-4 left-4 right-4 flex items-start justify-between gap-4 pointer-events-none">
-        <div className="flex flex-col gap-4 items-start">
-        <div className="pointer-events-auto bg-[#f2e6cc] border-2 border-[#1c1510] px-4 py-3 shadow-[4px_4px_0_#1c1510] max-w-[19rem]">
-          <div className="font-display text-xl leading-tight">Farhan Khan</div>
-          <div className="text-[13px] text-[#4a3f33] leading-snug mt-0.5">AI Engineer Intern at QuadReal. Grew up in Saudi Arabia.</div>
-          <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
-            <a href="/Farhan_Khan_Resume.pdf" download className="underline underline-offset-4">Résumé</a>
-            <button onClick={() => setReader(true)} className="underline underline-offset-4">Read it without driving</button>
-          </div>
+      {/* name card, radio, score */}
+      <div className={`absolute ${compact ? 'top-2 left-2 right-2 gap-2' : 'top-4 left-4 right-4 gap-4'} flex items-start justify-between pointer-events-none`}>
+        <div className={`flex flex-col items-start ${compact ? 'gap-2' : 'gap-4'}`}>
+          {compact ? (
+            <div className="pointer-events-auto bg-[#f2e6cc] border-2 border-[#1c1510] px-3 py-1.5 shadow-[3px_3px_0_#1c1510]">
+              <div className="flex items-center gap-3">
+                <span className="font-display text-base leading-tight">Farhan Khan</span>
+                <button onClick={() => setInfoOpen(!infoOpen)} className="font-mono text-[11px] underline underline-offset-4">{infoOpen ? 'Close' : 'Info'}</button>
+              </div>
+              {infoOpen && (
+                <div className="mt-1.5 pb-0.5 flex flex-col gap-1 text-[13px]">
+                  <span className="text-[12px] text-[#4a3f33]">AI Engineer Intern at QuadReal</span>
+                  <a href="/Farhan_Khan_Resume.pdf" download className="underline underline-offset-4">Résumé</a>
+                  <button onClick={() => { setReader(true); setInfoOpen(false); }} className="text-left underline underline-offset-4">Read it without driving</button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="pointer-events-auto bg-[#f2e6cc] border-2 border-[#1c1510] px-4 py-3 shadow-[4px_4px_0_#1c1510] max-w-[19rem]">
+              <div className="font-display text-xl leading-tight">Farhan Khan</div>
+              <div className="text-[13px] text-[#4a3f33] leading-snug mt-0.5">AI Engineer Intern at QuadReal. Grew up in Saudi Arabia.</div>
+              <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
+                <a href="/Farhan_Khan_Resume.pdf" download className="underline underline-offset-4">Résumé</a>
+                <button onClick={() => setReader(true)} className="underline underline-offset-4">Read it without driving</button>
+              </div>
+            </div>
+          )}
+          {started && <Radio on={radioOn} setOn={setRadioOn} muted={muted} audioRef={audioRef} compact={compact} />}
         </div>
-        {started && <Radio on={radioOn} setOn={setRadioOn} muted={muted} audioRef={audioRef} />}
-        </div>
-        <div className="bg-[#1c1510] text-[#f2e6cc] px-4 py-3 font-mono text-xs leading-relaxed text-right shadow-[4px_4px_0_#a3301c]">
-          <div>SCORE <span ref={(el) => (hud.current.total = el)} className="text-base">0</span></div>
-          <div className="opacity-70">BEST DRIFT <span ref={(el) => (hud.current.best = el)}>0</span></div>
+        <div className={`bg-[#1c1510] text-[#f2e6cc] font-mono text-right shadow-[4px_4px_0_#a3301c] ${compact ? 'px-2.5 py-1.5 text-[11px] leading-snug' : 'px-4 py-3 text-xs leading-relaxed'}`}>
+          <div className="whitespace-nowrap">SCORE <span ref={(el) => (hud.current.total = el)} className={compact ? 'text-sm' : 'text-base'}>0</span></div>
+          <div className="opacity-70 whitespace-nowrap">BEST <span ref={(el) => (hud.current.best = el)}>0</span></div>
           {started && (
             <button onClick={() => { const m = !muted; audioRef.current?.setMuted(m); setMuted(m); }}
-              className="pointer-events-auto mt-2 underline underline-offset-4 opacity-90 hover:opacity-100">
-              {muted ? 'Sound off' : 'Sound on'} <span className="opacity-60">(M)</span>
+              className="pointer-events-auto mt-1 underline underline-offset-4 opacity-90 hover:opacity-100 whitespace-nowrap">
+              {muted ? 'Sound off' : 'Sound on'}{!compact && <span className="opacity-60"> (M)</span>}
             </button>
+          )}
+          {compact && (
+            <div className="mt-1 pt-1 border-t border-[#f2e6cc]/25 text-[#f2e6cc] whitespace-nowrap">
+              <span ref={(el) => (hud.current.speedC = el)} className="text-sm font-semibold tabular-nums">0</span> km/h
+            </div>
           )}
         </div>
       </div>
@@ -830,7 +859,7 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
       <div ref={(el) => (hud.current.flash = el)} className="absolute top-[34%] left-1/2 -translate-x-1/2 font-mono text-2xl font-semibold text-[#0f6b3f] transition-opacity duration-500 pointer-events-none" style={{ opacity: 0, textShadow: '2px 2px 0 #f2e6cc' }} />
 
       {/* speedo */}
-      <div className="absolute bottom-4 right-4 bg-[#f2e6cc] border-2 border-[#1c1510] px-4 py-2 shadow-[4px_4px_0_#1c1510] pointer-events-none">
+      <div className={`${compact ? 'hidden' : ''} absolute bottom-4 right-4 bg-[#f2e6cc] border-2 border-[#1c1510] px-4 py-2 shadow-[4px_4px_0_#1c1510] pointer-events-none`}>
         <span ref={(el) => (hud.current.speed = el)} className="font-mono text-3xl font-semibold tabular-nums">0</span>
         <span className="font-mono text-xs ml-1">km/h</span>
         <div ref={(el) => (hud.current.rpm = el)} className="font-mono text-[11px] text-[#4a3f33] tabular-nums">D1 · 600 rpm</div>
@@ -844,17 +873,21 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
       {/* touch controls */}
       {touch && started && !zone && !reader && (
         <>
-          <div className="absolute bottom-20 left-4 flex gap-3">
+          <div className="absolute bottom-5 left-3 flex gap-2">
             {[['left', '◀'], ['right', '▶']].map(([k, l]) => (
-              <button key={k} onPointerDown={press(k, true)} onPointerUp={press(k, false)} onPointerLeave={press(k, false)}
-                className="w-16 h-16 bg-[#f2e6cc]/90 border-2 border-[#1c1510] text-2xl active:bg-[#d9982a]">{l}</button>
+              <button key={k} onPointerDown={press(k, true)} onPointerUp={press(k, false)} onPointerLeave={press(k, false)} onPointerCancel={press(k, false)}
+                className="w-[4.25rem] h-[4.25rem] bg-[#f2e6cc]/90 border-2 border-[#1c1510] text-2xl active:bg-[#d9982a] touch-none">{l}</button>
             ))}
           </div>
-          <div className="absolute bottom-20 right-4 flex gap-3">
-            {[['hb', 'DRIFT'], ['down', 'BRAKE'], ['up', 'GAS']].map(([k, l]) => (
-              <button key={k} onPointerDown={press(k, true)} onPointerUp={press(k, false)} onPointerLeave={press(k, false)}
-                className="w-16 h-16 bg-[#f2e6cc]/90 border-2 border-[#1c1510] font-mono text-[11px] font-semibold active:bg-[#d9982a]">{l}</button>
-            ))}
+          <div className="absolute bottom-5 right-3 flex flex-col items-end gap-2">
+            <button onPointerDown={press('hb', true)} onPointerUp={press('hb', false)} onPointerLeave={press('hb', false)} onPointerCancel={press('hb', false)}
+              className="w-[9.5rem] h-12 bg-[#a3301c] text-[#f2e6cc] border-2 border-[#1c1510] font-mono text-[12px] font-semibold active:bg-[#d9982a] touch-none">DRIFT</button>
+            <div className="flex items-end gap-2">
+              <button onPointerDown={press('down', true)} onPointerUp={press('down', false)} onPointerLeave={press('down', false)} onPointerCancel={press('down', false)}
+                className="w-16 h-16 bg-[#f2e6cc]/90 border-2 border-[#1c1510] font-mono text-[11px] font-semibold active:bg-[#d9982a] touch-none">BRAKE</button>
+              <button onPointerDown={press('up', true)} onPointerUp={press('up', false)} onPointerLeave={press('up', false)} onPointerCancel={press('up', false)}
+                className="w-[4.5rem] h-24 bg-[#f2e6cc]/90 border-2 border-[#1c1510] font-mono text-[12px] font-semibold active:bg-[#d9982a] touch-none">GAS</button>
+            </div>
           </div>
         </>
       )}
@@ -969,7 +1002,7 @@ function loadYouTubeApi() {
   });
 }
 
-function Radio({ on, setOn, muted, audioRef }) {
+function Radio({ on, setOn, muted, audioRef, compact = false }) {
   const hostRef = useRef(null);
   const playerRef = useRef(null);
   const trackRef = useRef(0);
@@ -1035,12 +1068,22 @@ function Radio({ on, setOn, muted, audioRef }) {
   const btn = 'w-9 h-9 flex items-center justify-center border border-[#f2e6cc]/40 hover:bg-[#f2e6cc] hover:text-[#1c1510] transition-colors disabled:opacity-40';
   const now = RADIO[track] || RADIO[0];
 
+  // phones: closed = a small button; the panel (and its paused player) stays in the page, hidden
+  const closedOnPhone = compact && !on;
   return (
-    <div className="pointer-events-auto bg-[#1c1510] text-[#f2e6cc] border-2 border-[#1c1510] shadow-[4px_4px_0_#a3301c] w-[13.25rem]">
+    <>
+    {closedOnPhone && (
+      <button onClick={() => setOn(true)}
+        className="pointer-events-auto bg-[#1c1510] text-[#f2e6cc] border-2 border-[#1c1510] shadow-[3px_3px_0_#a3301c] px-3 py-1.5 font-mono text-[11px] flex items-center gap-2">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden><path d="M4 1.5 11 0v8.2a2 2 0 1 1-1.2-1.8V2.6L5.2 3.5v5.7A2 2 0 1 1 4 7.4z" /></svg>
+        RADIO
+      </button>
+    )}
+    <div className={`${closedOnPhone ? 'hidden' : ''} pointer-events-auto bg-[#1c1510] text-[#f2e6cc] border-2 border-[#1c1510] shadow-[4px_4px_0_#a3301c] w-[13.25rem]`}>
       <div className="px-3 py-2 flex items-center justify-between gap-2 font-mono text-[11px]">
         <span className="tracking-widest">RADIO</span>
         <button onClick={() => setOn(!on)} className="underline underline-offset-4 opacity-90 hover:opacity-100">
-          {on ? 'Turn off' : 'Turn on'}
+          {on ? (compact ? 'Close' : 'Turn off') : 'Turn on'}
         </button>
       </div>
       <div className={on ? 'px-1.5' : 'hidden'}>
@@ -1067,6 +1110,7 @@ function Radio({ on, setOn, muted, audioRef }) {
           : <>{now.title} · {now.channel}</>}
       </div>
     </div>
+    </>
   );
 }
 
