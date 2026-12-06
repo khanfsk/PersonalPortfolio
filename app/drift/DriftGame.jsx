@@ -3,10 +3,11 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
-/* Drop a licensed glTF model at public/models/prado.glb and it replaces the built-in car.
-   flip: set true if the model loads facing backwards. */
-const CAR_MODEL = { url: '/models/prado.glb', length: 4.78, flip: false };
+/* Real car model: "Toyota Land Cruiser Prado 5-Door J150 2009" by szymonpasterczyk (CC BY 4.0),
+   cleaned up and compressed by scripts/build-prado.mjs. The built-in car is the fallback. */
+const CAR_MODEL = { url: '/models/prado.glb' };
 import { experiences, projects, skills } from '../data';
 
 /* ---------------- world layout (metres) ---------------- */
@@ -45,8 +46,8 @@ function canvasTex(c) {
 
 /* ---------------- the car: 2015 Land Cruiser Prado TX-L (J150), white, no badges ---------------- */
 const WHEEL_R = 0.39;
-const WHEEL_X = 0.84;
-const AXLE_F = 1.42, AXLE_R = -1.37;
+const WHEEL_X = 0.83;
+const AXLE_F = 1.405, AXLE_R = -1.41;
 
 function extrudeProfile(points, depth, bevel) {
   const shape = new THREE.Shape(points.map(([z, y]) => new THREE.Vector2(z, y)));
@@ -169,59 +170,59 @@ function makeCar() {
   return { root, body, wheels };
 }
 
-/* Swap the built-in car for a real model if one is present. Wheels are found by name
-   (wheel / tire / tyre / rim) so they can spin and steer; otherwise they stay static. */
+/* Swap the built-in car for the real model if it is present.
+   The model is prepared offline (see scripts/build-prado.mjs): metres, +Z forward, +X left,
+   tyres touching y = 0, and four rims named wheel_FL / wheel_FR / wheel_RL / wheel_RR. */
+function makeTyre() {
+  const pts = [[0.245, -0.128], [0.33, -0.134], [0.372, -0.126], [0.388, -0.1], [0.39, 0], [0.388, 0.1], [0.372, 0.126], [0.33, 0.134], [0.245, 0.128]]
+    .map(([r, y]) => new THREE.Vector2(r, y));
+  const g = new THREE.LatheGeometry(pts, 48);
+  g.rotateZ(Math.PI / 2);   // lathe axis Y -> wheel axle X
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#191817', roughness: 0.92, side: THREE.DoubleSide }));
+  m.castShadow = true;
+  return m;
+}
+
 async function loadCarModel(car, isDisposed) {
   try {
     const head = await fetch(CAR_MODEL.url, { method: 'HEAD' });
     if (!head.ok || !(head.headers.get('content-type') || '').match(/gltf|octet|model/)) return;
-    const gltf = await new GLTFLoader().loadAsync(CAR_MODEL.url);
+    const loader = new GLTFLoader();
+    loader.setMeshoptDecoder(MeshoptDecoder);
+    const gltf = await loader.loadAsync(CAR_MODEL.url);
     if (isDisposed()) return;
     const model = gltf.scene;
-    let bb = new THREE.Box3().setFromObject(model);
-    let size = bb.getSize(new THREE.Vector3());
-    if (size.x > size.z) { model.rotation.y = -Math.PI / 2; }
-    if (CAR_MODEL.flip) model.rotation.y += Math.PI;
-    model.updateMatrixWorld(true);
-    bb = new THREE.Box3().setFromObject(model);
-    size = bb.getSize(new THREE.Vector3());
-    const scale = CAR_MODEL.length / Math.max(size.x, size.z);
-    model.scale.setScalar(scale);
-    model.updateMatrixWorld(true);
-    bb = new THREE.Box3().setFromObject(model);
-    const c = bb.getCenter(new THREE.Vector3());
-    model.position.x -= c.x; model.position.z -= c.z; model.position.y -= bb.min.y;
+
+    const paint = new THREE.MeshPhysicalMaterial({ color: '#f1efe9', roughness: 0.3, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.06 });
     model.traverse((o) => {
-      if (o.isMesh) {
-        o.castShadow = true;
-        o.receiveShadow = true;
-        const mats = Array.isArray(o.material) ? o.material : [o.material];
-        mats.forEach((m) => { if (m && 'envMapIntensity' in m) m.envMapIntensity = 1; });
-      }
+      if (!o.isMesh) return;
+      o.castShadow = true;
+      o.receiveShadow = true;
+      if (o.material?.name === 'paint') o.material = paint;
+      else if (o.material?.transparent) o.material.depthWrite = false;
     });
-    // find wheels: top-most nodes whose name looks like a wheel
-    const found = [];
-    model.traverse((o) => {
-      if (/wheel|tire|tyre|rim/i.test(o.name) && !found.some((f) => { let p = o.parent; while (p) { if (p === f) return true; p = p.parent; } return false; })) found.push(o);
-    });
+
     while (car.body.children.length) car.body.remove(car.body.children[0]);
     car.wheels.forEach((w) => car.root.remove(w.pivot));
     car.wheels.length = 0;
     car.body.add(model);
     model.updateMatrixWorld(true);
-    if (found.length >= 4) {
-      for (const node of found) {
-        const wb = new THREE.Box3().setFromObject(node);
-        const wc = wb.getCenter(new THREE.Vector3());
-        const pivot = new THREE.Group();
-        const spin = new THREE.Group();
-        pivot.position.copy(car.root.worldToLocal(wc.clone()));
-        pivot.add(spin);
-        car.root.add(pivot);
-        spin.attach(node);     // keeps its world transform, now spins around the wheel centre
-        car.wheels.push({ pivot, spin, front: pivot.position.z > 0 });
-      }
+
+    for (const id of ['FL', 'FR', 'RL', 'RR']) {
+      const node = model.getObjectByName(`wheel_${id}`);
+      if (!node) continue;
+      const pivot = new THREE.Group();
+      pivot.position.copy(car.root.worldToLocal(node.getWorldPosition(new THREE.Vector3())));
+      const spin = new THREE.Group();
+      pivot.add(spin);
+      car.root.add(pivot);
+      spin.attach(node);
+      const tyre = makeTyre();
+      tyre.position.x = id.endsWith('L') ? 0.022 : -0.022;
+      spin.add(tyre);
+      car.wheels.push({ pivot, spin, front: id[0] === 'F' });
     }
+    if (process.env.NODE_ENV !== 'production' && window.__drift) window.__drift.model = model;
   } catch (e) {
     console.warn('Car model not loaded, using the built-in car:', e?.message || e);
   }
@@ -336,7 +337,8 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 300 });
-    sun.shadow.bias = -0.0005;
+    sun.shadow.bias = -0.0003;
+    sun.shadow.normalBias = 0.04;
     scene.add(sun, sun.target);
 
     /* ground: flat sand near the lot, dunes further out */
@@ -773,7 +775,7 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
     });
     ro.observe(mount);
 
-    if (process.env.NODE_ENV !== 'production') window.__drift = { st, drift, keys: keys.current, cam: null };
+    if (process.env.NODE_ENV !== 'production') window.__drift = { st, drift, keys: keys.current, cam: null, sun, renderer, scene };
 
     return () => {
       disposed = true;
@@ -878,6 +880,9 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
                 Read it without driving
               </button>
             </div>
+            <div onPointerDown={(e) => e.stopPropagation()}>
+              <ModelCredit className="mt-6 text-[11px] leading-snug text-[#86765f]" />
+            </div>
           </div>
         </div>
       )}
@@ -919,10 +924,21 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
                 <Section id={zn.id} />
               </section>
             ))}
+            <ModelCredit className="mt-16 pt-6 border-t border-[#1c1510]/20 text-xs leading-relaxed text-[#86765f]" />
           </div>
         </div>
       )}
     </div>
+  );
+}
+
+function ModelCredit({ className = '' }) {
+  return (
+    <p className={className}>
+      Car model: <a className="underline underline-offset-2" href="https://sketchfab.com/3d-models/toyota-land-cruiser-prado-5-door-j150-2009-23c070067bbf4cfc86ec6857edb3f93d" target="_blank" rel="noopener noreferrer">“Toyota Land Cruiser Prado 5-Door J150 2009”</a> by szymonpasterczyk,
+      licensed <a className="underline underline-offset-2" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>.
+      Modified: badges removed, materials replaced, geometry simplified.
+    </p>
   );
 }
 
