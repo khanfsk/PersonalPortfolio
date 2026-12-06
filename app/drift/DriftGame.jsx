@@ -2,6 +2,11 @@
 
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+
+/* Drop a licensed glTF model at public/models/prado.glb and it replaces the built-in car.
+   flip: set true if the model loads facing backwards. */
+const CAR_MODEL = { url: '/models/prado.glb', length: 4.78, flip: false };
 import { experiences, projects, skills } from '../data';
 
 /* ---------------- world layout (metres) ---------------- */
@@ -59,7 +64,7 @@ function makeCar() {
   const body = new THREE.Group();
   root.add(body);
 
-  const white = new THREE.MeshStandardMaterial({ color: '#f2f0ea', roughness: 0.32, metalness: 0.2 });
+  const white = new THREE.MeshPhysicalMaterial({ color: '#f1efe9', roughness: 0.38, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.07 });
   const trim = new THREE.MeshStandardMaterial({ color: '#2b2926', roughness: 0.75 });
   const glass = new THREE.MeshStandardMaterial({ color: '#16202a', roughness: 0.08, metalness: 0.7 });
   const chrome = new THREE.MeshStandardMaterial({ color: '#d4d1ca', roughness: 0.18, metalness: 0.95 });
@@ -120,15 +125,6 @@ function makeCar() {
   add(box(1.9, 0.2, 0.12, trim, 0, 0.52, -2.36));                // rear bumper
   add(box(0.5, 0.11, 0.03, silver, 0, 1.0, -2.41));              // tailgate garnish
 
-  // Spare wheel on the tailgate
-  const spare = new THREE.Mesh(new THREE.CylinderGeometry(0.37, 0.37, 0.24, 24), trim);
-  spare.rotation.x = Math.PI / 2;
-  spare.position.set(0, 1.12, -2.52);
-  add(spare);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.29, 0.02, 6, 32), silver);
-  ring.position.set(0, 1.12, -2.645);
-  add(ring);
-
   // Wheel arches: dark wells with body-colour lips
   for (const z of [AXLE_F, AXLE_R]) for (const s of [-1, 1]) {
     const well = new THREE.Mesh(new THREE.CircleGeometry(0.5, 24, 0, Math.PI), trim);
@@ -171,6 +167,64 @@ function makeCar() {
     wheels.push({ pivot, spin, front });
   }
   return { root, body, wheels };
+}
+
+/* Swap the built-in car for a real model if one is present. Wheels are found by name
+   (wheel / tire / tyre / rim) so they can spin and steer; otherwise they stay static. */
+async function loadCarModel(car, isDisposed) {
+  try {
+    const head = await fetch(CAR_MODEL.url, { method: 'HEAD' });
+    if (!head.ok || !(head.headers.get('content-type') || '').match(/gltf|octet|model/)) return;
+    const gltf = await new GLTFLoader().loadAsync(CAR_MODEL.url);
+    if (isDisposed()) return;
+    const model = gltf.scene;
+    let bb = new THREE.Box3().setFromObject(model);
+    let size = bb.getSize(new THREE.Vector3());
+    if (size.x > size.z) { model.rotation.y = -Math.PI / 2; }
+    if (CAR_MODEL.flip) model.rotation.y += Math.PI;
+    model.updateMatrixWorld(true);
+    bb = new THREE.Box3().setFromObject(model);
+    size = bb.getSize(new THREE.Vector3());
+    const scale = CAR_MODEL.length / Math.max(size.x, size.z);
+    model.scale.setScalar(scale);
+    model.updateMatrixWorld(true);
+    bb = new THREE.Box3().setFromObject(model);
+    const c = bb.getCenter(new THREE.Vector3());
+    model.position.x -= c.x; model.position.z -= c.z; model.position.y -= bb.min.y;
+    model.traverse((o) => {
+      if (o.isMesh) {
+        o.castShadow = true;
+        o.receiveShadow = true;
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        mats.forEach((m) => { if (m && 'envMapIntensity' in m) m.envMapIntensity = 1; });
+      }
+    });
+    // find wheels: top-most nodes whose name looks like a wheel
+    const found = [];
+    model.traverse((o) => {
+      if (/wheel|tire|tyre|rim/i.test(o.name) && !found.some((f) => { let p = o.parent; while (p) { if (p === f) return true; p = p.parent; } return false; })) found.push(o);
+    });
+    while (car.body.children.length) car.body.remove(car.body.children[0]);
+    car.wheels.forEach((w) => car.root.remove(w.pivot));
+    car.wheels.length = 0;
+    car.body.add(model);
+    model.updateMatrixWorld(true);
+    if (found.length >= 4) {
+      for (const node of found) {
+        const wb = new THREE.Box3().setFromObject(node);
+        const wc = wb.getCenter(new THREE.Vector3());
+        const pivot = new THREE.Group();
+        const spin = new THREE.Group();
+        pivot.position.copy(car.root.worldToLocal(wc.clone()));
+        pivot.add(spin);
+        car.root.add(pivot);
+        spin.attach(node);     // keeps its world transform, now spins around the wheel centre
+        car.wheels.push({ pivot, spin, front: pivot.position.z > 0 });
+      }
+    }
+  } catch (e) {
+    console.warn('Car model not loaded, using the built-in car:', e?.message || e);
+  }
 }
 
 function makePalm(rng) {
@@ -258,6 +312,20 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
       })
     );
     scene.add(sky);
+
+    /* image-based lighting from the desert sky, for paint, glass and chrome reflections */
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envScene = new THREE.Scene();
+    envScene.add(sky.clone());
+    const envSun = new THREE.Mesh(new THREE.SphereGeometry(60, 16, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff0d0').multiplyScalar(6) }));
+    envSun.position.set(-0.75, 0.22, -0.62).multiplyScalar(1200);
+    envScene.add(envSun);
+    const envGround = new THREE.Mesh(new THREE.CircleGeometry(1400, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#8a6a45' }));
+    envGround.position.y = -2;
+    envScene.add(envGround);
+    const envRT = pmrem.fromScene(envScene, 0.02);
+    scene.environment = envRT.texture;
+    scene.environmentIntensity = 0.7;
     const sunDir = new THREE.Vector3(-0.75, 0.22, -0.62).normalize();
     const sunDisc = new THREE.Mesh(new THREE.CircleGeometry(38, 40), new THREE.MeshBasicMaterial({ color: '#fff0cf', fog: false }));
     scene.add(sunDisc);
@@ -451,6 +519,8 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
     /* the car */
     const car = makeCar();
     scene.add(car.root);
+    let disposed = false;
+    loadCarModel(car, () => disposed);
     const st = { x: 0, z: 0, h: 0, vx: 0, vz: 0, steer: 0, yaw: 0, roll: 0, pitch: 0, lastVf: 0, prevW: null };
 
     /* smoke / dust particles */
@@ -706,6 +776,9 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
     if (process.env.NODE_ENV !== 'production') window.__drift = { st, drift, keys: keys.current, cam: null };
 
     return () => {
+      disposed = true;
+      envRT.dispose();
+      pmrem.dispose();
       cancelAnimationFrame(raf);
       ro.disconnect();
       window.removeEventListener('keydown', kd);
