@@ -952,6 +952,7 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
 const RADIO = [
   { videoId: 'v5F4q6t_hPA', title: 'Hajwala Drift Music (Run Fa cover by Ice MC)', channel: 'HAJWALA - FM' },
   { videoId: 'b5e1ZBFVKek', title: 'Corona - The Rhythm Of The Night', channel: 'Happy Charlie' },
+  { videoId: 'P3MtiifXp9k', title: 'La Bouche - Be My Lover', channel: 'La Bouche' },
 ];
 
 function loadYouTubeApi() {
