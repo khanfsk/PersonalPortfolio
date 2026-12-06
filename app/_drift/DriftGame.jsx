@@ -1009,6 +1009,8 @@ function Radio({ on, setOn, muted, audioRef, compact = false }) {
   const failsRef = useRef(0);
   const [status, setStatus] = useState('off');
   const [track, setTrack] = useState(0);
+  const onRef = useRef(on);   // read inside YouTube callbacks, which outlive renders
+  onRef.current = on;
 
   // We run the playlist ourselves (one video loaded at a time) so tracks only change when a song
   // ends or a button is pressed. YouTube's own playlist/loop mode could jump between tracks.
@@ -1032,14 +1034,18 @@ function Radio({ on, setOn, muted, audioRef, compact = false }) {
         width: 200, height: 200,
         playerVars: { autoplay: 1, controls: 0, disablekb: 1, playsinline: 1, rel: 0, iv_load_policy: 3, fs: 0 },
         events: {
-          onReady: (e) => { if (muted) e.target.mute(); e.target.setVolume(70); e.target.playVideo(); },
+          onReady: (e) => { if (muted) e.target.mute(); e.target.setVolume(70); if (onRef.current) e.target.playVideo(); else e.target.pauseVideo(); },
           onStateChange: (e) => {
+            // never play while the radio is off: a late load or a play the phone queued earlier
+            // must not start music on its own
+            if ((e.data === 1 || e.data === 3) && !onRef.current) { e.target.pauseVideo(); return; }
             if (e.data === 1) failsRef.current = 0;                   // playing fine again
-            if (e.data === 0) { play(trackRef.current + 1); return; } // song finished: next, wrapping round
+            if (e.data === 0) { if (onRef.current) play(trackRef.current + 1); return; } // song finished: next, wrapping round
             setStatus(e.data === 1 ? 'playing' : e.data === 2 ? 'paused' : e.data === 3 ? 'tuning' : 'ready');
           },
           onError: (e) => {
             // 100/101/150: this video can't be played here -> try the next one, once per track
+            if (!onRef.current) return;
             if ([100, 101, 150].includes(e.data) && failsRef.current < RADIO.length - 1) { failsRef.current++; play(trackRef.current + 1); }
             else if ([100, 101, 150].includes(e.data)) setStatus('unavailable');
           },
@@ -1067,8 +1073,23 @@ function Radio({ on, setOn, muted, audioRef, compact = false }) {
   const btn = 'w-9 h-9 flex items-center justify-center border border-[#f2e6cc]/40 hover:bg-[#f2e6cc] hover:text-[#1c1510] transition-colors disabled:opacity-40';
   const now = RADIO[track] || RADIO[0];
 
-  // phones: closed = a small button; the panel (and its paused player) stays in the page, hidden
+  // Phones: closed = a small RADIO button; open = just the player at YouTube's minimum size (200x200)
+  // with a thin column of buttons beside it. YouTube needs the player visible while it plays, so
+  // "stop" is the only way to put it away. The panel stays mounted (hidden) so the player survives.
   const closedOnPhone = compact && !on;
+  const controls = [
+    <button key="prev" aria-label="Previous song" className={btn} disabled={!p} onClick={() => play(trackRef.current - 1)}>
+      <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><rect x="1" y="2" width="2" height="10" /><path d="M13 2v10L4 7z" /></svg>
+    </button>,
+    <button key="play" aria-label={playing ? 'Pause' : 'Play'} className={btn} disabled={!p} onClick={() => (playing ? p?.pauseVideo() : p?.playVideo())}>
+      {playing
+        ? <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><rect x="2" y="2" width="3.5" height="10" /><rect x="8.5" y="2" width="3.5" height="10" /></svg>
+        : <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><path d="M3 2v10l9-5z" /></svg>}
+    </button>,
+    <button key="next" aria-label="Next song" className={btn} disabled={!p} onClick={() => play(trackRef.current + 1)}>
+      <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><path d="M1 2v10l9-5z" /><rect x="11" y="2" width="2" height="10" /></svg>
+    </button>,
+  ];
   return (
     <>
     {closedOnPhone && (
@@ -1078,36 +1099,33 @@ function Radio({ on, setOn, muted, audioRef, compact = false }) {
         RADIO
       </button>
     )}
-    <div className={`${closedOnPhone ? 'hidden' : ''} pointer-events-auto bg-[#1c1510] text-[#f2e6cc] border-2 border-[#1c1510] shadow-[4px_4px_0_#a3301c] w-[13.25rem]`}>
-      <div className="px-3 py-2 flex items-center justify-between gap-2 font-mono text-[11px]">
-        <span className="tracking-widest">RADIO</span>
-        <button onClick={() => setOn(!on)} className="underline underline-offset-4 opacity-90 hover:opacity-100">
-          {on ? (compact ? 'Close' : 'Turn off') : 'Turn on'}
-        </button>
-      </div>
-      <div className={on ? 'px-1.5' : 'hidden'}>
-        <div ref={hostRef} />
-      </div>
-      {on && (
-        <div className="px-3 pt-2 flex items-center justify-center gap-2">
-          <button aria-label="Previous song" className={btn} disabled={!p} onClick={() => play(trackRef.current - 1)}>
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><rect x="1" y="2" width="2" height="10" /><path d="M13 2v10L4 7z" /></svg>
-          </button>
-          <button aria-label={playing ? 'Pause' : 'Play'} className={btn} disabled={!p} onClick={() => (playing ? p?.pauseVideo() : p?.playVideo())}>
-            {playing
-              ? <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><rect x="2" y="2" width="3.5" height="10" /><rect x="8.5" y="2" width="3.5" height="10" /></svg>
-              : <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><path d="M3 2v10l9-5z" /></svg>}
-          </button>
-          <button aria-label="Next song" className={btn} disabled={!p} onClick={() => play(trackRef.current + 1)}>
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><path d="M1 2v10l9-5z" /><rect x="11" y="2" width="2" height="10" /></svg>
-          </button>
+    <div className={`${closedOnPhone ? 'hidden' : ''} pointer-events-auto bg-[#1c1510] text-[#f2e6cc] border-2 border-[#1c1510] ${compact ? 'flex shadow-[3px_3px_0_#a3301c]' : 'shadow-[4px_4px_0_#a3301c] w-[13.25rem]'}`}>
+      {!compact && (
+        <div className="px-3 py-2 flex items-center justify-between gap-2 font-mono text-[11px]">
+          <span className="tracking-widest">RADIO</span>
+          <button onClick={() => setOn(!on)} className="underline underline-offset-4 opacity-90 hover:opacity-100">{on ? 'Turn off' : 'Turn on'}</button>
         </div>
       )}
-      <div className="px-3 py-2 font-mono text-[10px] leading-snug opacity-75">
-        {!on ? 'Radio off'
-          : status === 'unavailable' ? 'Songs unavailable right now.'
-          : <>{now.title} · {now.channel}</>}
+      <div className={on ? (compact ? 'w-[200px] h-[200px]' : 'px-1.5') : 'hidden'}>
+        <div ref={hostRef} />
       </div>
+      {on && (compact ? (
+        <div className="flex flex-col gap-1 p-1 justify-between" title={`${now.title} · ${now.channel}`}>
+          <div className="flex flex-col gap-1">{controls}</div>
+          <button aria-label="Stop the radio" className={btn} onClick={() => setOn(false)}>
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><rect x="1" y="1" width="10" height="10" /></svg>
+          </button>
+        </div>
+      ) : (
+        <div className="px-3 pt-2 flex items-center justify-center gap-2">{controls}</div>
+      ))}
+      {!compact && (
+        <div className="px-3 py-2 font-mono text-[10px] leading-snug opacity-75">
+          {!on ? 'Radio off'
+            : status === 'unavailable' ? 'Songs unavailable right now.'
+            : <>{now.title} · {now.channel}</>}
+        </div>
+      )}
     </div>
     </>
   );
