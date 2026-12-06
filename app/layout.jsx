@@ -1,9 +1,6 @@
-import { Fraunces, Instrument_Sans, IBM_Plex_Mono } from 'next/font/google'
+import { display, sans, mono } from './fontfaces'
 import './globals.css'
 
-const display = Fraunces({ subsets: ['latin'], weight: ['400', '500'], variable: '--font-display' })
-const sans = Instrument_Sans({ subsets: ['latin'], weight: ['400', '500', '600'], variable: '--font-sans' })
-const mono = IBM_Plex_Mono({ subsets: ['latin'], weight: ['400', '500'], variable: '--font-mono' })
 
 export const metadata = {
   title: 'Farhan Khan | AI Engineer',

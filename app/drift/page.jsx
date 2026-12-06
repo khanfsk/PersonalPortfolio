@@ -1,9 +1,8 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { Reem_Kufi } from 'next/font/google';
+import { reemKufi } from '../fontfaces';
 
-const reemKufi = Reem_Kufi({ subsets: ['arabic', 'latin'], weight: ['600', '700'] });
 
 const DriftGame = dynamic(() => import('./DriftGame'), {
   ssr: false,

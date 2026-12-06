@@ -1,11 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Rozha_One } from 'next/font/google';
+import { rozha } from '../fontfaces';
 import { experiences, projects, skills } from '../data';
 import BadmintonRally from '../components/BadmintonRally';
 
-const rozha = Rozha_One({ subsets: ['latin'], weight: '400' });
 
 const C = {
   ivory: '#f2e6cc',
