@@ -9,6 +9,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
    cleaned up and compressed by scripts/build-prado.mjs. The built-in car is the fallback. */
 const CAR_MODEL = { url: '/models/prado.glb' };
 import { experiences, projects, skills } from '../data';
+import { createAudio } from './audio';
 
 /* ---------------- world layout (metres) ---------------- */
 const LOT_R = 120;          // asphalt lot radius
@@ -270,6 +271,9 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
   const pausedRef = useRef(true);
   const startedRef = useRef(false);
   const lastZoneRef = useRef(null);
+  const audioRef = useRef(null);
+  const [muted, setMuted] = useState(false);
+  const begin = () => { setStarted(true); audioRef.current?.start(); };
 
   useEffect(() => {
     pausedRef.current = !started || !!zone || reader;
@@ -289,6 +293,8 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     mount.appendChild(renderer.domElement);
 
+    const audio = createAudio();
+    audioRef.current = audio;
     const scene = new THREE.Scene();
     scene.fog = new THREE.Fog('#efc999', 160, 820);
     const camera = new THREE.PerspectiveCamera(58, mount.clientWidth / mount.clientHeight, 0.1, 3000);
@@ -615,7 +621,7 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
         const nx = st.x / rr, nz = st.z / rr;
         st.x = nx * WORLD_R; st.z = nz * WORLD_R;
         const vn = st.vx * nx + st.vz * nz;
-        if (vn > 0) { st.vx -= 1.4 * vn * nx; st.vz -= 1.4 * vn * nz; }
+        if (vn > 0) { st.vx -= 1.4 * vn * nx; st.vz -= 1.4 * vn * nz; if (vn > 4) audio?.event('hit', vn); }
       }
       for (const o of obstacles) {
         const dx = st.x - o.x, dz = st.z - o.z;
@@ -624,7 +630,7 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
           const nx = dx / d, nz = dz / d;
           st.x = o.x + nx * min; st.z = o.z + nz * min;
           const vn = st.vx * nx + st.vz * nz;
-          if (vn < 0) { st.vx -= 1.4 * vn * nx; st.vz -= 1.4 * vn * nz; st.vx *= 0.7; st.vz *= 0.7; }
+          if (vn < 0) { st.vx -= 1.4 * vn * nx; st.vz -= 1.4 * vn * nz; st.vx *= 0.7; st.vz *= 0.7; if (vn < -3) audio?.event('hit', -vn); }
         }
       }
 
@@ -656,6 +662,7 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
           const el = hud.current.flash;
           if (el) { el.textContent = `+${fmt(drift.cur)}`; el.style.opacity = '1'; setTimeout(() => { el.style.opacity = '0'; }, 1100); }
           drift.cur = 0;
+          audio?.event('bank');
           setText('total', fmt(drift.total));
           setText('best', fmt(drift.best));
         }
@@ -685,12 +692,14 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
       }
       if (inside && lastZoneRef.current !== inside) {
         lastZoneRef.current = inside;
+        audio?.event('bay');
         st.vx *= 0.15; st.vz *= 0.15;
         for (const key in keys.current) keys.current[key] = false;
         setZone(inside);
       }
       if (!inside) lastZoneRef.current = null;
 
+      st.speed = speed; st.slip = slip; st.onSand = onSand;
       setText('speed', String(Math.round(speed * 3.6)));
       setText('cur', fmt(drift.cur));
       if (hud.current.curWrap) hud.current.curWrap.style.opacity = drift.cur > 30 ? '1' : '0';
@@ -711,6 +720,7 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
         idleT += dt;
       }
 
+      audio?.update({ speed: st.speed || 0, throttle: keys.current.up, slip: st.slip || 0, onSand: !!st.onSand, paused: pausedRef.current, dt });
       car.root.position.set(st.x, 0, st.z);
       car.root.rotation.y = st.h;
       car.body.rotation.z = st.roll;
@@ -775,10 +785,12 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
     });
     ro.observe(mount);
 
-    if (process.env.NODE_ENV !== 'production') window.__drift = { st, drift, keys: keys.current, cam: null, sun, renderer, scene };
+    if (process.env.NODE_ENV !== 'production') window.__drift = { st, drift, keys: keys.current, cam: null, sun, renderer, scene, audio };
 
     return () => {
       disposed = true;
+      audio?.dispose();
+      audioRef.current = null;
       envRT.dispose();
       pmrem.dispose();
       cancelAnimationFrame(raf);
@@ -794,7 +806,8 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
   useEffect(() => {
     const onKey = (e) => {
       if (e.key === 'Escape') { setZone(null); setReader(false); }
-      else if (!started && !reader) setStarted(true);
+      else if (e.key.toLowerCase() === 'm' && started) { const m = !audioRef.current?.muted; audioRef.current?.setMuted(m); setMuted(m); }
+      else if (!started && !reader) begin();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -820,6 +833,12 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
         <div className="bg-[#1c1510] text-[#f2e6cc] px-4 py-3 font-mono text-xs leading-relaxed text-right shadow-[4px_4px_0_#a3301c]">
           <div>SCORE <span ref={(el) => (hud.current.total = el)} className="text-base">0</span></div>
           <div className="opacity-70">BEST DRIFT <span ref={(el) => (hud.current.best = el)}>0</span></div>
+          {started && (
+            <button onClick={() => { const m = !muted; audioRef.current?.setMuted(m); setMuted(m); }}
+              className="pointer-events-auto mt-2 underline underline-offset-4 opacity-90 hover:opacity-100">
+              {muted ? 'Sound off' : 'Sound on'} <span className="opacity-60">(M)</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -837,7 +856,7 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
       </div>
       {!touch && started && (
         <div className="absolute bottom-4 left-4 font-mono text-[11px] text-[#1c1510]/80 bg-[#f2e6cc]/80 px-3 py-2 border border-[#1c1510]/30 pointer-events-none">
-          W/↑ gas · S/↓ brake · A D/← → steer · Space handbrake · Esc close
+          W/↑ gas · S/↓ brake · A D/← → steer · Space handbrake · M mute · Esc close
         </div>
       )}
 
@@ -861,7 +880,7 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
 
       {/* title screen */}
       {!started && !reader && (
-        <div className="absolute inset-0 flex items-center justify-center p-6" onPointerDown={() => setStarted(true)}>
+        <div className="absolute inset-0 flex items-center justify-center p-6" onPointerDown={begin}>
           <div className="bg-[#f2e6cc] border-2 border-[#1c1510] shadow-[8px_8px_0_#1c1510] max-w-lg w-full p-8">
             <div className={`${arabicClass} text-[#0f6b3f] text-2xl`}>هجولة</div>
             <h1 className="font-display text-4xl md:text-5xl leading-[1.05] mt-1">Take the Prado out for a drift.</h1>
