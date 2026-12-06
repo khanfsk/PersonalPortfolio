@@ -38,63 +38,135 @@ function canvasTex(c) {
   return t;
 }
 
-/* ---------------- the car: boxy white 4x4 ---------------- */
+/* ---------------- the car: 2015 Land Cruiser Prado TX-L (J150), white, no badges ---------------- */
+const WHEEL_R = 0.39;
+const WHEEL_X = 0.84;
+const AXLE_F = 1.42, AXLE_R = -1.37;
+
+function extrudeProfile(points, depth, bevel) {
+  const shape = new THREE.Shape(points.map(([z, y]) => new THREE.Vector2(z, y)));
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel * 0.7, bevelSegments: 3, curveSegments: 4,
+  });
+  geo.translate(0, 0, -depth / 2);
+  geo.rotateY(-Math.PI / 2);      // shape x -> car forward (z); extrusion -> car width (x)
+  geo.computeVertexNormals();
+  return geo;
+}
+
 function makeCar() {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
 
-  const white = new THREE.MeshStandardMaterial({ color: '#f3f0e8', roughness: 0.4, metalness: 0.15 });
-  const dark = new THREE.MeshStandardMaterial({ color: '#2a2724', roughness: 0.8 });
-  const glass = new THREE.MeshStandardMaterial({ color: '#1b2630', roughness: 0.15, metalness: 0.6 });
-  const green = new THREE.MeshStandardMaterial({ color: PAL.green, roughness: 0.5 });
-  const chrome = new THREE.MeshStandardMaterial({ color: '#c9c6bf', roughness: 0.25, metalness: 0.9 });
-  const lamp = new THREE.MeshStandardMaterial({ color: '#fff4cf', emissive: '#ffe7a3', emissiveIntensity: 0.6 });
-  const tail = new THREE.MeshStandardMaterial({ color: '#b3261e', emissive: '#7a120c', emissiveIntensity: 0.6 });
+  const white = new THREE.MeshStandardMaterial({ color: '#f2f0ea', roughness: 0.32, metalness: 0.2 });
+  const trim = new THREE.MeshStandardMaterial({ color: '#2b2926', roughness: 0.75 });
+  const glass = new THREE.MeshStandardMaterial({ color: '#16202a', roughness: 0.08, metalness: 0.7 });
+  const chrome = new THREE.MeshStandardMaterial({ color: '#d4d1ca', roughness: 0.18, metalness: 0.95 });
+  const silver = new THREE.MeshStandardMaterial({ color: '#a9a69f', roughness: 0.35, metalness: 0.7 });
+  const lamp = new THREE.MeshStandardMaterial({ color: '#f7f3e6', emissive: '#fff0c4', emissiveIntensity: 0.5, roughness: 0.1, metalness: 0.4 });
+  const tail = new THREE.MeshStandardMaterial({ color: '#a51d16', emissive: '#6e0f0a', emissiveIntensity: 0.7, roughness: 0.2 });
+  const add = (m) => { m.castShadow = true; body.add(m); return m; };
 
-  body.add(box(1.94, 0.86, 4.86, white, 0, 0.98, 0));                 // lower body
-  body.add(box(1.96, 0.12, 4.6, green, 0, 1.02, -0.05));               // side stripe
-  body.add(box(1.86, 0.8, 2.95, white, 0, 1.79, -0.45));               // cabin
-  body.add(box(1.88, 0.5, 2.75, glass, 0, 1.83, -0.43));               // side windows
-  body.add(box(1.7, 0.52, 0.06, glass, 0, 1.83, 1.04));                // windscreen
-  body.add(box(1.6, 0.46, 0.06, glass, 0, 1.85, -1.94));               // rear window
-  body.add(box(1.86, 0.1, 2.95, white, 0, 2.23, -0.45));               // roof
-  for (const x of [-0.78, 0.78]) body.add(box(0.06, 0.08, 2.7, chrome, x, 2.36, -0.45)); // rack rails
-  for (const z of [-1.5, -0.45, 0.6]) body.add(box(1.62, 0.05, 0.06, chrome, 0, 2.38, z));
-  body.add(box(2.02, 0.34, 0.28, dark, 0, 0.62, 2.5));                 // front bumper
-  body.add(box(2.02, 0.34, 0.28, dark, 0, 0.62, -2.5));                // rear bumper
-  body.add(box(1.2, 0.36, 0.05, dark, 0, 1.06, 2.44));                 // grille
-  for (const x of [-0.25, 0, 0.25]) body.add(box(0.9, 0.03, 0.06, chrome, 0, 0.94 + (x + 0.25) * 0.5, 2.46));
-  for (const x of [-0.74, 0.74]) body.add(box(0.36, 0.22, 0.06, lamp, x, 1.08, 2.45));
-  for (const x of [-0.9, 0.9]) body.add(box(0.14, 0.42, 0.06, tail, x, 1.16, -2.44));
-  for (const z of [-1.45, 1.45]) for (const x of [-1, 1]) body.add(box(0.12, 0.28, 1.15, dark, x * 0.99, 1.0, z)); // flares
-  for (const x of [-1.02, 1.02]) body.add(box(0.06, 0.14, 0.22, dark, x, 1.62, 0.95)); // mirrors
+  // Body shell from the J150 side profile: sloped bonnet, raked windscreen, near-vertical tailgate
+  add(new THREE.Mesh(extrudeProfile([
+    [-2.33, 0.47], [-2.34, 1.22], [-2.25, 1.78], [0.42, 1.82], [1.22, 1.33],
+    [2.12, 1.22], [2.31, 1.1], [2.37, 0.56], [2.25, 0.44], [-2.22, 0.44],
+  ], 1.76, 0.07), white));
 
-  const spare = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.28, 20), dark);
+  // Side glass (greenhouse), slightly proud of the body sides
+  add(new THREE.Mesh(extrudeProfile([[-2.13, 1.3], [-2.07, 1.7], [0.38, 1.75], [1.08, 1.34]], 1.9, 0.03), glass));
+  // C-pillar and B-pillar
+  add(box(2.0, 0.46, 0.2, white, 0, 1.51, -1.5));
+  add(box(1.99, 0.44, 0.1, trim, 0, 1.52, -0.2));
+
+  // Windscreen on the raked line
+  const slope = Math.atan2(1.82 - 1.33, 1.22 - 0.42);
+  const ws = new THREE.Mesh(new THREE.PlaneGeometry(1.6, Math.hypot(0.8, 0.49) * 0.84), glass);
+  ws.rotation.x = -(Math.PI / 2 - slope);
+  ws.position.set(0, (1.33 + 1.82) / 2 + Math.cos(slope) * 0.06, (1.22 + 0.42) / 2 + Math.sin(slope) * 0.06);
+  add(ws);
+  // Rear window
+  const rw = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 0.44), glass);
+  rw.rotation.y = Math.PI;
+  rw.position.set(0, 1.52, -2.39);
+  add(rw);
+
+  // Front: chrome vertical-bar grille, swept headlights, bumper, skid plate
+  const grille = new THREE.Group();
+  grille.position.set(0, 0.92, 2.42);
+  grille.rotation.x = -0.08;
+  grille.add(box(1.1, 0.4, 0.05, chrome, 0, 0, 0));
+  grille.add(box(1.02, 0.33, 0.06, trim, 0, 0, 0.005));
+  for (let i = 0; i < 7; i++) grille.add(box(0.035, 0.33, 0.07, chrome, -0.42 + i * 0.14, 0, 0.01));
+  body.add(grille);
+  for (const s of [-1, 1]) {
+    const hl = box(0.44, 0.18, 0.08, lamp, s * 0.72, 1.02, 2.34);
+    hl.rotation.y = s * 0.38;
+    hl.rotation.x = -0.1;
+    add(hl);
+    add(box(0.12, 0.08, 0.04, lamp, s * 0.74, 0.62, 2.41));     // fog lamps
+    add(box(0.08, 0.13, 0.08, white, s * 1.0, 1.47, 0.98));      // mirror arm
+    add(box(0.1, 0.17, 0.24, white, s * 1.05, 1.5, 0.92));      // mirror
+    for (const z of [0.38, -0.78]) add(box(0.03, 0.04, 0.16, chrome, s * 0.955, 1.17, z)); // door handles
+    add(box(0.18, 0.05, 2.1, trim, s * 0.98, 0.47, 0.03));      // side step
+    add(box(0.16, 0.012, 2.08, silver, s * 0.98, 0.5, 0.03));
+    add(box(0.05, 0.05, 2.35, silver, s * 0.7, 1.95, -0.85));   // roof rails
+    for (const z of [0.25, -1.95]) add(box(0.07, 0.09, 0.14, trim, s * 0.7, 1.89, z));
+    add(box(0.17, 0.32, 0.07, tail, s * 0.85, 1.12, -2.38));     // tail lamps
+    add(box(0.06, 0.32, 0.22, tail, s * 0.93, 1.12, -2.28));     // wrap-around
+  }
+  add(box(1.0, 0.11, 0.06, silver, 0, 0.5, 2.39));               // skid plate
+  add(box(1.9, 0.2, 0.12, trim, 0, 0.52, -2.36));                // rear bumper
+  add(box(0.5, 0.11, 0.03, silver, 0, 1.0, -2.41));              // tailgate garnish
+
+  // Spare wheel on the tailgate
+  const spare = new THREE.Mesh(new THREE.CylinderGeometry(0.37, 0.37, 0.24, 24), trim);
   spare.rotation.x = Math.PI / 2;
-  spare.position.set(0, 1.2, -2.6);
-  spare.castShadow = true;
-  body.add(spare);
-  const cover = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.3, 20), green);
-  cover.rotation.x = Math.PI / 2;
-  cover.position.set(0, 1.2, -2.62);
-  body.add(cover);
+  spare.position.set(0, 1.12, -2.52);
+  add(spare);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.29, 0.02, 6, 32), silver);
+  ring.position.set(0, 1.12, -2.645);
+  add(ring);
 
-  const tyre = new THREE.MeshStandardMaterial({ color: '#1d1b19', roughness: 0.95 });
-  const rim = new THREE.MeshStandardMaterial({ color: '#bdb8ae', roughness: 0.3, metalness: 0.8 });
+  // Wheel arches: dark wells with body-colour lips
+  for (const z of [AXLE_F, AXLE_R]) for (const s of [-1, 1]) {
+    const well = new THREE.Mesh(new THREE.CircleGeometry(0.5, 24, 0, Math.PI), trim);
+    well.rotation.y = s * Math.PI / 2;
+    well.position.set(s * 0.952, WHEEL_R, z);
+    body.add(well);
+    const lip = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.055, 6, 24, Math.PI), white);
+    lip.rotation.y = s * Math.PI / 2;
+    lip.position.set(s * 0.95, WHEEL_R, z);
+    add(lip);
+  }
+
+  // Wheels: tyre, six-spoke alloy
+  const tyre = new THREE.MeshStandardMaterial({ color: '#1c1a18', roughness: 0.95 });
   const wheels = [];
-  for (const [x, z, front] of [[0.95, 1.45, true], [-0.95, 1.45, true], [0.95, -1.45, false], [-0.95, -1.45, false]]) {
+  for (const [x, z, front] of [[WHEEL_X, AXLE_F, true], [-WHEEL_X, AXLE_F, true], [WHEEL_X, AXLE_R, false], [-WHEEL_X, AXLE_R, false]]) {
+    const s = Math.sign(x);
     const pivot = new THREE.Group();
-    pivot.position.set(x, 0.42, z);
+    pivot.position.set(x, WHEEL_R, z);
     const spin = new THREE.Group();
     pivot.add(spin);
-    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.32, 20), tyre);
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(WHEEL_R, WHEEL_R, 0.27, 24), tyre);
     t.rotation.z = Math.PI / 2;
     t.castShadow = true;
     spin.add(t);
-    const r = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.34, 6), rim);
-    r.rotation.z = Math.PI / 2;
-    spin.add(r);
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.255, 0.255, 0.275, 24), silver);
+    rim.rotation.z = Math.PI / 2;
+    spin.add(rim);
+    for (let i = 0; i < 6; i++) {           // dark pockets between the six spokes
+      const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
+      const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.075, 0.13), tyre);
+      pocket.position.set(s * 0.14, Math.cos(a) * 0.15, Math.sin(a) * 0.15);
+      pocket.rotation.x = -a;
+      spin.add(pocket);
+    }
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.29, 12), chrome);
+    hub.rotation.z = Math.PI / 2;
+    spin.add(hub);
     root.add(pivot);
     wheels.push({ pivot, spin, front });
   }
@@ -490,7 +562,7 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
       st.roll += (clamp(yaw * vf * 0.009, -0.11, 0.11) - st.roll) * Math.min(1, dt * 6);
       st.pitch += (clamp(-accel * 0.004, -0.06, 0.06) - st.pitch) * Math.min(1, dt * 5);
       car.wheels.forEach((w) => {
-        w.spin.rotation.x += (vf * dt) / 0.42;
+        w.spin.rotation.x += (vf * dt) / WHEEL_R;
         if (w.front) w.pivot.rotation.y = st.steer * 0.5;
       });
 
@@ -499,7 +571,7 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
       const slip = Math.abs(slipSigned);
       const drifting = speed > 8 && slip > 0.22 && slip < 1.5;
       const wp = (ox, oz) => [st.x + lx * ox + fx * oz, st.z + lz * ox + fz * oz];
-      const rl = wp(0.95, -1.45), rrw = wp(-0.95, -1.45);
+      const rl = wp(WHEEL_X, AXLE_R), rrw = wp(-WHEEL_X, AXLE_R);
       if (drifting) {
         drift.cur += slip * speed * dt * 9;
         drift.idle = 0;
@@ -605,6 +677,8 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
         camPos.lerp(tmp, 1 - Math.exp(-4.5 * dt));
         look.set(st.x + fx * 3, 1.3, st.z + fz * 3);
       }
+      const ov = window.__drift?.cam;   // dev-only camera override for screenshots
+      if (ov) { camPos.set(...ov.pos); look.set(...ov.look); }
       camera.position.copy(camPos);
       camera.lookAt(look);
       camera.fov += (58 + Math.min(speed, 45) * 0.32 - camera.fov) * Math.min(1, dt * 3);
@@ -629,7 +703,7 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
     });
     ro.observe(mount);
 
-    if (process.env.NODE_ENV !== 'production') window.__drift = { st, drift, keys: keys.current };
+    if (process.env.NODE_ENV !== 'production') window.__drift = { st, drift, keys: keys.current, cam: null };
 
     return () => {
       cancelAnimationFrame(raf);
@@ -717,7 +791,7 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
             <div className={`${arabicClass} text-[#0f6b3f] text-2xl`}>هجولة</div>
             <h1 className="font-display text-4xl md:text-5xl leading-[1.05] mt-1">Take the Prado out for a drift.</h1>
             <p className="mt-4 text-[15px] leading-relaxed text-[#4a3f33]">
-              I grew up in Saudi Arabia, where drift videos were the norm. My portfolio is on the billboards around the lot.
+              I grew up in Saudi Arabia, where drift videos were the norm, and this was my car: a 2015 Land Cruiser Prado TX-L. My portfolio is on the billboards around the lot.
               Drive into the circle under one to open it.
             </p>
             <div className="mt-5 font-mono text-xs leading-relaxed text-[#4a3f33]">
