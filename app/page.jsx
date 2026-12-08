@@ -59,13 +59,13 @@ export default function Home() {
       {/* top bar */}
       <header className="sticky top-0 z-10 bg-[#f2e6cc]/95 backdrop-blur border-b-2 border-[#1c1510]">
         <div className="max-w-5xl mx-auto px-5 h-14 flex items-center justify-between gap-4">
-          <a href="#top" className="font-display text-lg">Farhan Khan</a>
-          <nav className="flex items-center gap-5 text-sm">
+          <a href="#top" className="font-display text-lg whitespace-nowrap">Farhan Khan</a>
+          <nav className="flex items-center gap-4 sm:gap-5 text-sm whitespace-nowrap">
             <a href="#experience" className="hidden md:inline hover:text-[#a3301c]">Experience</a>
             <a href="#projects" className="hidden md:inline hover:text-[#a3301c]">Projects</a>
             <a href="#toolkit" className="hidden md:inline hover:text-[#a3301c]">Toolkit</a>
             <a href="#contact" className="hidden sm:inline hover:text-[#a3301c]">Contact</a>
-            <a href="/Farhan_Khan_Resume.pdf" download className="underline underline-offset-4">Résumé</a>
+            <a href="/Farhan_Khan_Resume.pdf" download className="hidden min-[380px]:inline underline underline-offset-4">Résumé</a>
             <a href="/drive" className="bg-[#1c1510] text-[#f2e6cc] px-3 py-1.5 font-mono text-xs hover:bg-[#a3301c] transition-colors">Drive with me ↗</a>
           </nav>
         </div>
