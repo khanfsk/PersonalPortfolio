@@ -44,7 +44,7 @@ function DriveCard({ className = '' }) {
       <div className="px-5 py-4 flex items-center justify-between gap-4">
         <div>
           <div className={`${ar} text-[#e9b44c] text-xl leading-none`} lang="ar">هجولة</div>
-          <div className="font-display text-2xl leading-tight mt-1">Drive the Prado</div>
+          <div className="font-display text-2xl leading-tight mt-1">Drive with me</div>
           <div className="text-[13px] opacity-75 mt-0.5">A 3D Saudi drift game. Same portfolio, on billboards.</div>
         </div>
         <span className="shrink-0 bg-[#a3301c] group-hover:bg-[#e9b44c] group-hover:text-[#1c1510] transition-colors px-4 py-2.5 font-mono text-sm font-medium">Start ↗</span>
@@ -66,7 +66,7 @@ export default function Home() {
             <a href="#toolkit" className="hidden md:inline hover:text-[#a3301c]">Toolkit</a>
             <a href="#contact" className="hidden sm:inline hover:text-[#a3301c]">Contact</a>
             <a href="/Farhan_Khan_Resume.pdf" download className="underline underline-offset-4">Résumé</a>
-            <a href="/drive" className="bg-[#1c1510] text-[#f2e6cc] px-3 py-1.5 font-mono text-xs hover:bg-[#a3301c] transition-colors">Drive ↗</a>
+            <a href="/drive" className="bg-[#1c1510] text-[#f2e6cc] px-3 py-1.5 font-mono text-xs hover:bg-[#a3301c] transition-colors">Drive with me ↗</a>
           </nav>
         </div>
       </header>
@@ -161,7 +161,7 @@ export default function Home() {
             <div className="bg-[#efc999] border-2 border-[#1c1510] p-5">
               <div className={`${ar} text-[#0f6b3f] text-2xl`} lang="ar" id="yalla">يلا</div>
               <p className="text-[15px] leading-relaxed mt-1">Before you go, take the Prado for a spin. Drift long enough and the score starts counting.</p>
-              <a href="/drive" className="inline-block mt-4 bg-[#1c1510] text-[#f2e6cc] px-4 py-2 font-mono text-sm hover:bg-[#a3301c] transition-colors">Drive ↗</a>
+              <a href="/drive" className="inline-block mt-4 bg-[#1c1510] text-[#f2e6cc] px-4 py-2 font-mono text-sm hover:bg-[#a3301c] transition-colors">Drive with me ↗</a>
             </div>
           </div>
         </Section>
