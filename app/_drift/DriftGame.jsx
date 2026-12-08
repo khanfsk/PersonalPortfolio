@@ -817,6 +817,7 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
               {infoOpen && (
                 <div className="mt-1.5 pb-0.5 flex flex-col gap-1 text-[13px]">
                   <span className="text-[12px] text-[#4a3f33]">AI Engineer Intern at QuadReal</span>
+                  <a href="/" className="underline underline-offset-4">Home page</a>
                   <a href="/Farhan_Khan_Resume.pdf" download className="underline underline-offset-4">Résumé</a>
                   <button onClick={() => { setReader(true); setInfoOpen(false); }} className="text-left underline underline-offset-4">Read it without driving</button>
                 </div>
@@ -827,6 +828,7 @@ export default function DriftGame({ arabicFamily = 'serif', arabicClass = '' }) 
               <div className="font-display text-xl leading-tight">Farhan Khan</div>
               <div className="text-[13px] text-[#4a3f33] leading-snug mt-0.5">AI Engineer Intern at QuadReal. Grew up in Saudi Arabia.</div>
               <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
+                <a href="/" className="underline underline-offset-4">Home</a>
                 <a href="/Farhan_Khan_Resume.pdf" download className="underline underline-offset-4">Résumé</a>
                 <button onClick={() => setReader(true)} className="underline underline-offset-4">Read it without driving</button>
               </div>
