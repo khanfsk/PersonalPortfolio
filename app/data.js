@@ -24,8 +24,9 @@ export const experiences = [
     location: "geocore-analytics.com",
     period: "Present",
     highlights: [
-      "Co-founded a mineral prospectivity startup with a partner. I lead its ML and software, building a product for exploration teams.",
-      "Building spatial ML models and software that combine geospatial data (GeoTIFF, Shapefiles, assay CSVs) into 2D and 3D maps."
+      "Co-founded a mineral prospectivity startup with a partner, building a product for exploration teams.",
+      "Lead the software side end to end: developing the app, its cloud infrastructure, CI/CD and QA.",
+      "Build everything around the spatial ML models: the pipelines that bring together geospatial data (GeoTIFF, Shapefiles, assay CSVs) and the 2D and 3D maps that show the results."
     ]
   },
   {
