@@ -16,7 +16,7 @@ export const experiences = [
     ]
   },
   {
-    title: "Co-Founder, ML & Software Lead",
+    title: "Co-Founder, Technical Lead",
     company: "GeoCore Analytics",
     team: "Mineral prospectivity startup",
     logo: "/logos/geocore.svg",
