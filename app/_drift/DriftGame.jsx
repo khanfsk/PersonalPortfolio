@@ -1157,7 +1157,7 @@ function Section({ id }) {
               <div className="text-sm text-[#a3301c]">{e.title}</div>
             </div>
           </div>
-          <div className="font-mono text-xs text-[#86765f] mt-2">{e.period} · {e.location}</div>
+          <div className="font-mono text-xs text-[#86765f] mt-2">{e.period} · {e.url ? <a href={e.url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">{e.location}</a> : e.location}</div>
           <ul className={`mt-3 space-y-2 text-[15px] leading-relaxed ${soft}`}>
             {e.highlights.map((h) => <li key={h} className="pl-4 relative"><span className="absolute left-0">–</span>{h}</li>)}
           </ul>

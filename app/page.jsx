@@ -78,8 +78,8 @@ export default function Home() {
             <div className={`${ar} text-[#0f6b3f] text-3xl sm:text-4xl`} lang="ar" dir="rtl" style={{ textAlign: 'left' }}>فرحان خان</div>
             <h1 className="font-display text-5xl sm:text-7xl leading-[0.98] mt-2">Farhan Khan</h1>
             <p className="mt-6 text-lg sm:text-xl leading-relaxed max-w-xl">
-              AI Engineer Intern at <span className="font-semibold">QuadReal</span>, studying Computer Science and AI at the University of Alberta.
-              I build RAG applications and AI agents that people actually use.
+              AI Engineer Intern at <span className="font-semibold">QuadReal</span> and co-founder of <span className="font-semibold">GeoCore Analytics</span>,
+              studying Computer Science and AI at the University of Alberta. I build AI agents and RAG applications that people actually use.
             </p>
             <p className={`mt-4 text-[15px] leading-relaxed max-w-xl ${SOFT}`}>
               Born in Bhubaneswar, raised for nineteen years in Saudi Arabia, in the Aramco community, now in Canada.
@@ -99,14 +99,14 @@ export default function Home() {
               <article key={e.company} className="grid sm:grid-cols-[12rem_1fr] gap-x-10 gap-y-3">
                 <div className="font-mono text-xs leading-relaxed text-[#86765f] sm:pt-1.5">
                   <div>{e.period}</div>
-                  <div>{e.location}</div>
+                  <div>{e.url ? <a href={e.url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-[#a3301c]">{e.location}</a> : e.location}</div>
                 </div>
                 <div>
                   <div className="flex items-center gap-3">
                     <img src={e.logo} alt="" className="w-10 h-10 object-contain bg-white border border-[#1c1510]/15 p-1" />
                     <div>
                       <h3 className="font-display text-2xl leading-tight">{e.company}</h3>
-                      <div className="text-sm text-[#a3301c]">{e.title}</div>
+                      <div className="text-sm text-[#a3301c]">{e.title}{e.team && <span className="text-[#86765f]"> · {e.team}</span>}</div>
                     </div>
                   </div>
                   <ul className={`mt-4 space-y-2.5 text-[15px] leading-relaxed ${SOFT} max-w-2xl`}>
@@ -119,7 +119,7 @@ export default function Home() {
         </Section>
 
         <Section id="projects" arabic="المشاريع" english="Projects" km={2}>
-          <div className="grid md:grid-cols-3 gap-6">
+          <div className={`grid gap-6 ${projects.length > 1 ? 'md:grid-cols-3' : 'max-w-2xl'}`}>
             {projects.map((p) => (
               <article key={p.title} className="bg-[#fbf4e4] border-2 border-[#1c1510] shadow-[4px_4px_0_#1c1510] p-5 flex flex-col">
                 <div className="font-mono text-[11px] text-[#86765f]">{p.context} · {p.year}</div>
