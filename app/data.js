@@ -66,6 +66,29 @@ export const projects = [
       "An LLM router sends each question to a SQL path or to a PydanticAI graph-RAG agent with 13+ tools, which reasons over a NetworkX knowledge graph built from IFC building models, with a rule-based fallback.",
     tech: ["Python", "PydanticAI", "NetworkX", "SQLite", "LLM routing", "IFC"],
     links: [{ label: "GitHub", href: "https://github.com/469-ragtag/rag-tag" }]
+  },
+  {
+    title: "Closed-Loop Auto-Driller",
+    subtitle: "Stick-slip detection on real drilling data",
+    context: "Personal project",
+    year: "2026",
+    description:
+      "Processes 300,000+ rows of WITSML telemetry from the Equinor Volve field. A 4-state controller reduces weight-on-bit and adjusts RPM, validated against downhole measurements, with live playback in a Next.js dashboard.",
+    tech: ["Python", "NumPy", "FFT", "Next.js", "WITSML"],
+    links: [
+      { label: "autodriller.xyz", href: "https://autodriller.xyz" },
+      { label: "drillmanage.com", href: "https://drillmanage.com" }
+    ]
+  },
+  {
+    title: "Sentio",
+    subtitle: "Mood-tracking app for Android",
+    context: "Course project",
+    year: "2025",
+    description:
+      "Led a team of six over three sprints. Firebase Auth and Firestore with offline sync for 100+ profiles; real-time validation cut sign-up errors by 40%.",
+    tech: ["Java", "Android", "Firebase"],
+    links: [{ label: "GitHub", href: "https://github.com/cmput301-w25/project-bread" }]
   }
 ];
 
